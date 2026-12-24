@@ -1,0 +1,37 @@
+{
+  "status": "success",
+  "result": {
+    "name": "projects/1234567890/apps/1:1234567890:ios:321abc456def7890/issues/a1b2c3",
+    "id": "a1b2c3",
+    "title": "ContentView.swift",
+    "subtitle": "ContentView.body.getter",
+    "errorType": "FATAL",
+    "sampleEvent": "projects/1234567890/apps/1:1234567890:ios:321abc456def7890/events/e1_DNE?sessionEventKey=s1",
+    "uri": "https://console.firebase.google.com/project/my-app/crashlytics/app/ios:com.example.app/issues/a1b2c3",
+    "firstSeenVersion": "1.0 (1)",
+    "lastSeenVersion": "1.2.3 (456)",
+    "signals": [
+      {
+        "signal": "SIGNAL_FRESH",
+        "description": "New issue"
+      },
+      {
+        "signal": "SIGNAL_UNSPECIFIED"
+      }
+    ],
+    "state": "OPEN",
+    "notesCount": "2",
+    "variants": [
+      {
+        "id": "v1",
+        "sampleEvent": "projects/1234567890/apps/1:1234567890:ios:321abc456def7890/events/e2_DNE",
+        "uri": "https://console.firebase.google.com/project/my-app/crashlytics"
+      },
+      {
+        "id": "v2"
+      }
+    ],
+    "firstSeenTime": "2026-12-01T09:30:00Z",
+    "lastSeenTime": "2026-12-01T09:30:00.500Z"
+  }
+}

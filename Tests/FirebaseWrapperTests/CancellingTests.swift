@@ -5,7 +5,8 @@ import Testing
 @Suite struct CancellingTests {
     @Test(arguments: [
         "account.isAuthenticated", "account.currentAccount", "account.startLogIn", "account.finishLogIn", "account.logOut", "projects.list",
-        "apps.list", "apps.sdkConfig",
+        "apps.list", "apps.sdkConfig", "crashlytics.issue", "crashlytics.setState", "crashlytics.reports", "crashlytics.report",
+        "crashlytics.events(ofIssue:)", "crashlytics.events", "crashlytics.notes", "crashlytics.addNote", "crashlytics.deleteNote",
     ])
     func aCancelledTaskThrowsCancelledAndLeavesNoFolder(call: String) async {
         let stub = StubFirebase()
@@ -21,6 +22,15 @@ import Testing
             case "projects.list": _ = try await firebase.projects.list()
             case "apps.list": _ = try await firebase.apps.list(in: "my-app")
             case "apps.sdkConfig": _ = try await firebase.apps.sdkConfig(for: "1:1:ios:a")
+            case "crashlytics.issue": _ = try await firebase.crashlytics.issue("a1", for: Crash.app)
+            case "crashlytics.setState": try await firebase.crashlytics.setState(.closed, ofIssue: "a1", for: Crash.app)
+            case "crashlytics.reports": _ = try await firebase.crashlytics.reports(for: Crash.app)
+            case "crashlytics.report": _ = try await firebase.crashlytics.report(.topIssues, for: Crash.app)
+            case "crashlytics.events(ofIssue:)": _ = try await firebase.crashlytics.events(ofIssue: "a1", for: Crash.app)
+            case "crashlytics.events": _ = try await firebase.crashlytics.events(["e1"], for: Crash.app)
+            case "crashlytics.notes": _ = try await firebase.crashlytics.notes(onIssue: "a1", for: Crash.app)
+            case "crashlytics.addNote": try await firebase.crashlytics.addNote("Fixed", toIssue: "a1", for: Crash.app)
+            case "crashlytics.deleteNote": try await firebase.crashlytics.deleteNote("n1", fromIssue: "a1", for: Crash.app)
             default: Issue.record("no such call: \(call)")
             }
         }

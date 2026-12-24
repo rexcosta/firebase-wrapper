@@ -1,0 +1,136 @@
+{
+  "status": "success",
+  "result": {
+    "events": [
+      {
+        "name": "projects/1234567890/apps/1:1234567890:ios:321abc456def7890/events/e1_DNE",
+        "platform": "IOS",
+        "bundleOrPackage": "com.example.app",
+        "eventId": "e1_DNE",
+        "eventTime": "2026-12-01T09:30:00Z",
+        "receivedTime": "2026-12-01T09:30:07.123456Z",
+        "issue": {
+          "id": "a1b2c3",
+          "title": "ContentView.swift",
+          "errorType": "FATAL"
+        },
+        "issueVariant": {
+          "id": "v1"
+        },
+        "device": {
+          "manufacturer": "Apple",
+          "model": "iPhone16,2",
+          "architecture": "ARM64E",
+          "displayName": "Apple (iPhone16,2)",
+          "marketingName": "iPhone 15 Pro Max",
+          "formFactor": "PHONE"
+        },
+        "memory": {
+          "used": "5368709120",
+          "free": 1024
+        },
+        "storage": {
+          "free": "2048"
+        },
+        "operatingSystem": {
+          "displayVersion": "19.2",
+          "os": "iOS",
+          "type": "iOS",
+          "deviceType": "CATEGORY_MOBILE",
+          "displayName": "iOS (19.2)"
+        },
+        "version": {
+          "displayVersion": "1.2.3",
+          "buildVersion": "456",
+          "displayName": "1.2.3 (456)"
+        },
+        "user": {
+          "id": "user-7"
+        },
+        "customKeys": {
+          "env": "prod"
+        },
+        "logs": [
+          {
+            "logTime": "2026-12-01T09:30:00Z",
+            "message": "Loading"
+          },
+          {
+            "logTime": "2026-12-01T09:30:00Z"
+          }
+        ],
+        "breadcrumbs": [
+          {
+            "eventTime": "2026-12-01T09:30:00Z",
+            "title": "screen_view",
+            "params": {
+              "screen": "Home"
+            }
+          },
+          {
+            "eventTime": "2026-12-01T09:30:00Z",
+            "title": "tap"
+          }
+        ],
+        "blameFrame": {
+          "line": "42",
+          "file": "ContentView.swift",
+          "symbol": "ContentView.body.getter",
+          "offset": "64",
+          "address": "4370000000",
+          "library": "MyApp",
+          "owner": "DEVELOPER",
+          "blamed": true
+        },
+        "threads": [
+          {
+            "crashed": true,
+            "name": "main",
+            "title": "Crashed: com.apple.main-thread",
+            "subtitle": "EXC_BREAKPOINT",
+            "blamed": true,
+            "frames": [
+              {
+                "line": 42,
+                "file": "ContentView.swift",
+                "symbol": "ContentView.body.getter",
+                "library": "MyApp",
+                "blamed": true
+              },
+              {
+                "symbol": "start",
+                "library": "dyld"
+              }
+            ]
+          },
+          {
+            "name": ""
+          }
+        ],
+        "errors": [
+          {
+            "queue": "com.apple.main-thread",
+            "code": "7",
+            "title": "MyApp.LoadError",
+            "subtitle": "Code: 7"
+          }
+        ],
+        "exceptions": [
+          {
+            "type": "java.lang.IllegalStateException",
+            "exceptionMessage": "boom",
+            "nested": true
+          }
+        ]
+      },
+      {
+        "name": "projects/1234567890/apps/1:1234567890:ios:321abc456def7890/events/e2_DNE",
+        "eventTime": "2026-12-01T09:30:00Z",
+        "user": {
+          "id": ""
+        }
+      }
+    ],
+    "nextPageToken": "more"
+  }
+}

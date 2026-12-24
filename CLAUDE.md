@@ -22,7 +22,7 @@ A Swift package for macOS 14+, in Swift 6 language mode: every public type is `S
 
 - **The runner** (`CommandRunner.swift`): `Command`, the `CommandRunner` protocol and `ProcessRunner` (swift-subprocess). Every command goes through a `CommandRunner`, which gives timeouts, cancellation and the test stub. It isn't a target of its own: SwiftPM refuses an app that uses two packages with a target of the same name, and gh-wrapper has a `CommandRunning` target.
 - **Generic: `FirebaseCLI`** (`FirebaseCLI.swift`, `Settings.swift`, and the files in `CLI/` that aren't a client). `json` and `run`, for any command. It throws `Firebase.Error`, as the typed calls do.
-- **Typed:** `Sources/FirebaseWrapper/Firebase/` is the public API, in the `Firebase` namespace: the models, `Firebase.Error`, and one small protocol per area (`Firebase.AccountClient`, …). The types behind the protocols are in `Sources/FirebaseWrapper/CLI/` (`CLIAccount`, …). They are internal: the factory `Firebase` gives each area as `any Firebase.<Area>Client`. A model never becomes `Decodable` itself, because that would be public: an internal type reads the answer and holds the model.
+- **Typed:** `Sources/FirebaseWrapper/Firebase/` is the public API, in the `Firebase` namespace: the models, `Firebase.Error`, and one small protocol per area (`Firebase.AccountClient`, …). The types behind the protocols are in `Sources/FirebaseWrapper/CLI/` (`CLIAccount`, …). They are internal: the factory `Firebase` gives each area as `any Firebase.<Area>Client`. Crashlytics has four files in `Firebase/`, and its answers are read in `CLI/CrashAnswers.swift`. A model never becomes `Decodable` itself, because that would be public: an internal type reads the answer and holds the model.
 
 ### What a command gets
 
@@ -44,7 +44,7 @@ A command that is cancelled or runs out of time gets SIGTERM, and so do the prog
 A client in `CLI/`:
 
 - takes only the CLI's own words for a success. Anything else is `Firebase.Error.unreadable()`;
-- checks its values before anything runs. An empty value, or one that starts with "-", would mean something else to `firebase`. `json` and `run` check the project;
+- checks its values before anything runs. `json` and `run` check the project, and a `CrashFilter` its own names. Every other ID or name goes through `checkedID` (`CLI/IDs.swift`): `firebase` takes a blank one for none, and one that starts with "-" for an option. It puts most of them into an address or a filter as they are, where "..", "&" or "*" means something else. `inAddress: false` is for a value that goes into neither, such as the whole name of an event. A value that the error has to name becomes `failed`, not `notFound`;
 - leaves the decoding to `json`, and throws a `DecodingError` in `init(from:)` for a value that a model must have. Nothing is left out of a list in silence.
 
 ### To grow the API
@@ -70,6 +70,7 @@ Swift Testing (`@Suite`, `@Test`, `#expect`), not XCTest. No test needs `firebas
 - **The stub:** `StubFirebase` stands in for `firebase`. `--version` gets its `version`, and every other command gets the next of `answers`, then `answer`. Tests check `arguments` exactly. `calls` also has the environment, the time limit and the files in the folder.
 - **Logs:** `CLILog` makes lines as the CLI writes them. The `log` of an answer goes to the command's log.
 - **Fixtures:** `Tests/FirebaseWrapperTests/Fixtures/` holds whole answers, with made-up values. `.fixture("name")` reads one. Their shapes come from the source of firebase-tools 16.0.1: none was captured from a real `firebase`.
+- **Wrong IDs:** `WrongIDs` has the texts that no ID can be. Each call that takes an ID has a test with them: the error, and that nothing ran.
 - **Cancelling:** each call has its case in `CancellingTests`: a cancelled task throws `.cancelled`, and the folder is gone.
 - **Use from outside:** `MainActorUseTests` uses the public API only, from the main actor.
 

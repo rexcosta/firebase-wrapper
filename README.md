@@ -1,8 +1,8 @@
 # firebase-wrapper
 
-A Swift package that runs Google's [Firebase CLI](https://firebase.google.com/docs/cli) (`firebase`) for Mac apps. It has typed calls for the account, projects and apps, through `Firebase()`, and a generic layer that runs any `firebase` command, decodes its JSON and says what went wrong. The login stays with `firebase`, which keeps the token: the package never sees it.
+A Swift package that runs Google's [Firebase CLI](https://firebase.google.com/docs/cli) (`firebase`) for Mac apps. It has typed calls for the account, projects, apps and Crashlytics, through `Firebase()`, and a generic layer that runs any `firebase` command, decodes its JSON and says what went wrong. The login stays with `firebase`, which keeps the token: the package never sees it.
 
-**Status:** so far it has the account, projects and apps. Nothing here has run against a real `firebase`: the commands, and the shapes of the answers, come from the source code of firebase-tools 16.0.1. Crashlytics comes next, then Hosting, Functions and App Distribution with version 1.0.0, and Google Analytics after that.
+**Status:** so far it has the account, projects, apps and Crashlytics. Nothing here has run against a real `firebase`: the commands, and the shapes of the answers, come from the source code of firebase-tools 16.0.1. Hosting, Functions and App Distribution come next, with version 1.0.0, and Google Analytics after that.
 
 ## Requirements
 
@@ -49,6 +49,22 @@ try await firebase.account.finishLogIn(code: code)
 - A wrong code ends the session, and so does a new `startLogIn()`. Then start again.
 - `isAuthenticated()` and `currentAccount()` say what the CLI remembers. They can't tell when Google has ended the login since. When a call throws `loggedOut`, let the person log in again.
 - The login is the whole Mac's: Terminal's `firebase` uses the same one, and `logOut()` logs it out too.
+
+## Crashlytics
+
+```swift
+let app: Firebase.AppID = "1:1234567890:ios:321abc456def7890"
+for row in try await firebase.crashlytics.report(.topIssues, for: app).rows {
+    if case .issue(let issue)? = row.subject {
+        print(row.counts?.events ?? 0, issue.title)
+    }
+}
+```
+
+- **Reports and events** are those of the last 7 days, unless a `Firebase.CrashFilter` says otherwise. It can go back almost 90 days. `reports(for:)` gives the reports that an app has.
+- **100 at most:** the CLI can't read further, so a higher `limit` becomes 100.
+- **Hidden commands:** `setState` and the calls for notes use commands that Google still hides. The package turns them on for its own calls only. A later `firebase` can change or drop them: then these calls fail, and the rest goes on working.
+- **The Crashlytics API:** every call turns it on in the project when it is off, as the CLI does.
 
 ## Any other command
 
