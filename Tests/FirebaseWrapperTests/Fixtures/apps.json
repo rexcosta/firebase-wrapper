@@ -1,0 +1,29 @@
+{
+  "status": "success",
+  "result": [
+    {
+      "name": "projects/my-app/iosApps/1:1234567890:ios:321abc456def7890",
+      "displayName": "My App",
+      "platform": "IOS",
+      "appId": "1:1234567890:ios:321abc456def7890",
+      "namespace": "com.example.app",
+      "apiKeyId": "0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9",
+      "state": "ACTIVE"
+    },
+    {
+      "name": "projects/my-app/androidApps/1:1234567890:android:0a1b2c",
+      "platform": "ANDROID",
+      "appId": "1:1234567890:android:0a1b2c",
+      "namespace": "com.example.android",
+      "state": "ACTIVE"
+    },
+    {
+      "name": "projects/my-app/webApps/1:1234567890:web:99ff",
+      "displayName": "Site",
+      "platform": "WEB",
+      "appId": "1:1234567890:web:99ff",
+      "namespace": "MDk5ZmY",
+      "state": "ACTIVE"
+    }
+  ]
+}

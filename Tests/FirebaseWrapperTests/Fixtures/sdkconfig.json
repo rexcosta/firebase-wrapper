@@ -1,0 +1,7 @@
+{
+  "status": "success",
+  "result": {
+    "fileName": "GoogleService-Info.plist",
+    "fileContents": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n\t<key>BUNDLE_ID</key>\n\t<string>com.example.app</string>\n</dict>\n</plist>\n"
+  }
+}

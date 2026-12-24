@@ -1,0 +1,21 @@
+{
+  "status": "success",
+  "result": [
+    {
+      "projectId": "my-app-1a2b3",
+      "projectNumber": "1234567890",
+      "displayName": "My App",
+      "name": "projects/my-app-1a2b3",
+      "resources": {
+        "hostingSite": "my-app-1a2b3"
+      },
+      "state": "ACTIVE",
+      "etag": "1_0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9"
+    },
+    {
+      "projectId": "bare",
+      "displayName": "",
+      "resources": {}
+    }
+  ]
+}
