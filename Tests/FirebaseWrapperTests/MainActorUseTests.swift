@@ -42,6 +42,16 @@ private actor FakeHosting: Firebase.HostingClient {
     ) async throws(Firebase.Error) {}
 }
 
+private actor FakeFunctions: Firebase.FunctionsClient {
+    private(set) var logs: [String] = []
+
+    func list(in project: Firebase.Project.ID) async throws(Firebase.Error) -> [Firebase.Function] { [] }
+    func logs(in project: Firebase.Project.ID, functions: [String], limit: Int) async throws(Firebase.Error) -> [Firebase.LogLine] {
+        logs.append("\(functions) \(limit)")
+        return []
+    }
+}
+
 /// Keeps the limits and the filters that it gets.
 private actor FakeCrashlytics: Firebase.CrashlyticsClient {
     private(set) var limits: [Int] = []
@@ -120,14 +130,23 @@ private actor FakeCrashlytics: Firebase.CrashlyticsClient {
         #expect(Firebase.Site(id: "my-shop", url: url, app: app.id).app == "1:42:web:99ff")
         #expect(Firebase.Channel(id: "live", url: url, releasedAt: .now, expiresAt: nil).id == "live")
         #expect(Firebase.Preview(site: "my-shop", target: nil, url: url, expiresAt: .now).site == "my-shop")
+        let function = Firebase.Function(
+            name: "pay", region: "us-central1", generation: .second, trigger: .https, runtime: "nodejs22", memory: 256, url: url
+        )
+        #expect(function.id == "us-central1/pay")
+        #expect(Firebase.LogLine(date: .now, severity: .error, function: function.name, message: "No card").severity == .error)
     }
 
     @Test func theShorterCallsOfTheOtherAreasReachAFake() async throws {
-        let fakeHosting = FakeHosting()
+        let (fakeHosting, fakeFunctions) = (FakeHosting(), FakeFunctions())
         let hosting: any Firebase.HostingClient = fakeHosting
+        let functions: any Firebase.FunctionsClient = fakeFunctions
 
         #expect(try await hosting.deployPreview(from: URL(filePath: "/Sites/Shop"), to: "pr-7", in: "my-app").isEmpty)
         #expect(await fakeHosting.deploys == ["pr-7 [] nil"])
+        #expect(try await functions.logs(in: "my-app").isEmpty)
+        #expect(try await functions.logs(in: "my-app", functions: ["pay"]).isEmpty)
+        #expect(await fakeFunctions.logs == ["[] 30", #"["pay"] 30"#])
     }
 
     @Test func anAppCanMakeEveryCrashlyticsModel() {
@@ -188,7 +207,7 @@ private actor FakeCrashlytics: Firebase.CrashlyticsClient {
             }
         }
         let firebase = Firebase(cli: FirebaseCLI(runner: Runner(), locate: { "/bin/firebase" }))
-        let answer: [String] = try await firebase.cli.json(["functions:list"], project: "my-app")
-        #expect(answer == ["functions:list"])
+        let answer: [String] = try await firebase.cli.json(["firestore:databases:list"], project: "my-app")
+        #expect(answer == ["firestore:databases:list"])
     }
 }

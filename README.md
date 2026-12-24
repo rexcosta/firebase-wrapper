@@ -1,8 +1,8 @@
 # firebase-wrapper
 
-A Swift package that runs Google's [Firebase CLI](https://firebase.google.com/docs/cli) (`firebase`) for Mac apps. It has typed calls for the account, projects, apps, Hosting and Crashlytics, through `Firebase()`, and a generic layer that runs any `firebase` command, decodes its JSON and says what went wrong. The login stays with `firebase`, which keeps the token: the package never sees it.
+A Swift package that runs Google's [Firebase CLI](https://firebase.google.com/docs/cli) (`firebase`) for Mac apps. It has typed calls for the account, projects, apps, Hosting, Functions and Crashlytics, through `Firebase()`, and a generic layer that runs any `firebase` command, decodes its JSON and says what went wrong. The login stays with `firebase`, which keeps the token: the package never sees it.
 
-**Status:** so far it has the account, projects, apps, Hosting and Crashlytics. Nothing here has run against a real `firebase`: the commands, and the shapes of the answers, come from the source code of firebase-tools 16.0.1. Functions and App Distribution come next, with version 1.0.0, and Google Analytics after that.
+**Status:** so far it has the account, projects, apps, Hosting, Functions and Crashlytics. Nothing here has run against a real `firebase`: the commands, and the shapes of the answers, come from the source code of firebase-tools 16.0.1. App Distribution comes next, with version 1.0.0, and Google Analytics after that.
 
 ## Requirements
 
@@ -33,7 +33,6 @@ do {
 - **Errors:** every call throws a `Firebase.Error`, as a typed throw. Its `message` has words an app can show. `isSetupProblem` says whether the person has to install or update something, or log in, before anything works.
 - **App IDs:** a `Firebase.AppID` can be a literal, `"1:1234567890:ios:321abc456def7890"`. A literal in another form stops the app. For text that people type, use `Firebase.AppID(text)`, which gives nil for text in another form.
 - **SDK files:** `apps.sdkConfig(for:)` gives an app's GoogleService-Info.plist or google-services.json. For a web app, it gives the settings as JSON.
-- **Tests of your own:** each area is a small protocol, such as `Firebase.ProjectsClient`. Pass your code the one it needs, and its tests can pass a fake.
 
 ## Logging in
 
@@ -66,6 +65,18 @@ for preview in previews {
 - **The live channel:** no call deploys to it or deletes it. `firebase.cli` can run `deploy`, with `--config=` and the full path of firebase.json, without symbolic links: otherwise the CLI misses an account chosen for that folder. Give it a longer `timeout:`. Run `hosting:sites:list` with the same `--config=` first: it throws when no one is logged in, while a deploy can go on with Google's application default credentials.
 - **The Hosting API:** every call turns it on in the project when it is off, as the CLI does.
 
+## Functions
+
+```swift
+for line in try await firebase.functions.logs(in: "my-app-1a2b3", functions: ["newOrder"]) {
+    print(line.date, line.message)
+}
+```
+
+- **Logs** come newest first, 30 lines at most. `limit:` can ask for up to 1000. There can be fewer lines, also when Google has more: the CLI asks only once.
+- **`list(in:)`** gives every deployed function. When Google can't reach a region, the CLI leaves its functions out without a word. A project that never had functions can throw, because Google's API for them is off there.
+- **Environment variables** are in the CLI's answer, but the package never reads them: people keep secrets there.
+
 ## Crashlytics
 
 ```swift
@@ -88,12 +99,11 @@ for row in try await firebase.crashlytics.report(.topIssues, for: app).rows {
 `firebase.cli` runs the commands that have no typed call yet:
 
 ```swift
-struct Function: Decodable {
-    var id: String
-    var region: String
+struct Database: Decodable {
+    var name: String
 }
 
-let functions: [Function] = try await firebase.cli.json(["functions:list"], project: "my-app-1a2b3")
+let databases: [Database] = try await firebase.cli.json(["firestore:databases:list"], project: "my-app-1a2b3")
 ```
 
 - `json` adds `--json` and decodes the answer's `result`. `run` is for commands that answer in words, and returns what they printed.
@@ -115,6 +125,28 @@ let patient = Firebase(settings: settings)
 | `longTimeout` | 30 minutes | `deployPreview` and `uploadSymbols` |
 
 Times are in seconds. A time under 1 second, or NaN, becomes 1 second, and `.infinity` means no limit. A command that is cancelled or runs out of time is stopped, with the programs it started. They get 2 seconds to clean up.
+
+## Testing your own code
+
+Pass your code the area it needs, such as `any Firebase.FunctionsClient`, and in its tests pass a fake that conforms to that one protocol. The models have public initializers, so a fake can make them:
+
+```swift
+struct FakeFunctions: Firebase.FunctionsClient {
+    var functions: [Firebase.Function]
+
+    func list(in project: Firebase.Project.ID) async throws(Firebase.Error) -> [Firebase.Function] {
+        functions
+    }
+
+    func logs(in project: Firebase.Project.ID, functions: [String], limit: Int) async throws(Firebase.Error) -> [Firebase.LogLine] {
+        []
+    }
+}
+```
+
+A method added to a protocol later will come with a default that throws `Firebase.Error.notSupported`, so your fakes keep compiling.
+
+To test against `firebase`'s exact output instead, make a `FirebaseCLI` with a `CommandRunner` of your own that answers like `firebase`, and pass it to `Firebase(cli:)`.
 
 ## Use it in a project
 

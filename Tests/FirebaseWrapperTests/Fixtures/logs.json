@@ -1,0 +1,86 @@
+{
+  "status": "success",
+  "result": [
+    {
+      "insertId": "a1",
+      "resource": {
+        "type": "cloud_function",
+        "labels": {
+          "function_name": "pay",
+          "project_id": "my-app",
+          "region": "us-central1"
+        }
+      },
+      "timestamp": "2026-12-01T09:30:00.500Z",
+      "severity": "ERROR",
+      "logName": "projects/my-app/logs/cloudfunctions.googleapis.com%2Fcloud-functions",
+      "receiveTimestamp": "2026-12-01T09:30:07.123456789Z",
+      "textPayload": "Error: no card\n    at pay (/workspace/index.js:7:9)"
+    },
+    {
+      "resource": {
+        "type": "cloud_run_revision",
+        "labels": {
+          "service_name": "neworder",
+          "location": "europe-west1"
+        }
+      },
+      "timestamp": "2026-12-01T09:30:00Z",
+      "severity": "INFO",
+      "jsonPayload": {
+        "message": "Order 7",
+        "id": 7
+      }
+    },
+    {
+      "resource": {
+        "type": "cloud_run_revision",
+        "labels": {
+          "service_name": "neworder"
+        }
+      },
+      "timestamp": "2026-12-01T09:30:00Z",
+      "severity": "WARNING",
+      "jsonPayload": {
+        "message": 7,
+        "items": [
+          1,
+          2.5,
+          true,
+          null,
+          "a/b"
+        ]
+      }
+    },
+    {
+      "resource": {
+        "type": "cloud_run_revision",
+        "labels": {
+          "service_name": "neworder"
+        }
+      },
+      "timestamp": "2026-12-01T09:30:00Z",
+      "severity": "DEFAULT",
+      "httpRequest": {
+        "requestMethod": "GET",
+        "requestUrl": "https://neworder-1a2b3c-ew.a.run.app/",
+        "status": 200,
+        "latency": "0.01s"
+      }
+    },
+    {
+      "resource": {
+        "type": "cloud_function"
+      },
+      "receiveTimestamp": "2026-12-01T09:30:00Z",
+      "severity": "NOTICE",
+      "protoPayload": {
+        "methodName": "google.cloud.functions.v2.FunctionService.UpdateFunction"
+      }
+    },
+    {
+      "timestamp": "2026-12-01T09:30:00Z",
+      "severity": "LOUD"
+    }
+  ]
+}
