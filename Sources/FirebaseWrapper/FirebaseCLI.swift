@@ -36,7 +36,9 @@ public struct FirebaseCLI: Sendable {
 
         switch try Answer<T>(in: result.stdout) {
         case .success(let value)?: return value
-        case .error(let words)?: throw Firebase.Error(words: words, log: log)
+        case .error(let words)?:
+            throw Firebase.Error(script: words, before: result.stdout.beforeTheAnswer, standardError: result.stderr)
+                ?? Firebase.Error(words: words, log: log)
         case nil: throw await failure(of: result, to: arguments.first, timeout: timeout)
         }
     }
@@ -49,7 +51,9 @@ public struct FirebaseCLI: Sendable {
         let (result, _) = try await execute(arguments + Self.option(for: project), timeout: timeout)
         let printed = String(decoding: result.stdout, as: UTF8.self)
         guard result.exitCode == 0 else {
-            throw await failure(of: result, to: arguments.first, words: Self.words(inAnswer: printed), timeout: timeout)
+            let answer = Self.words(inAnswer: printed)
+            if let answer, let error = Firebase.Error(script: answer.words, before: answer.before, standardError: result.stderr) { throw error }
+            throw await failure(of: result, to: arguments.first, words: answer?.words, timeout: timeout)
         }
         return printed
     }

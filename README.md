@@ -1,8 +1,8 @@
 # firebase-wrapper
 
-A Swift package that runs Google's [Firebase CLI](https://firebase.google.com/docs/cli) (`firebase`) for Mac apps. It has typed calls for the account, projects, apps and Crashlytics, through `Firebase()`, and a generic layer that runs any `firebase` command, decodes its JSON and says what went wrong. The login stays with `firebase`, which keeps the token: the package never sees it.
+A Swift package that runs Google's [Firebase CLI](https://firebase.google.com/docs/cli) (`firebase`) for Mac apps. It has typed calls for the account, projects, apps, Hosting and Crashlytics, through `Firebase()`, and a generic layer that runs any `firebase` command, decodes its JSON and says what went wrong. The login stays with `firebase`, which keeps the token: the package never sees it.
 
-**Status:** so far it has the account, projects, apps and Crashlytics. Nothing here has run against a real `firebase`: the commands, and the shapes of the answers, come from the source code of firebase-tools 16.0.1. Hosting, Functions and App Distribution come next, with version 1.0.0, and Google Analytics after that.
+**Status:** so far it has the account, projects, apps, Hosting and Crashlytics. Nothing here has run against a real `firebase`: the commands, and the shapes of the answers, come from the source code of firebase-tools 16.0.1. Functions and App Distribution come next, with version 1.0.0, and Google Analytics after that.
 
 ## Requirements
 
@@ -50,6 +50,22 @@ try await firebase.account.finishLogIn(code: code)
 - `isAuthenticated()` and `currentAccount()` say what the CLI remembers. They can't tell when Google has ended the login since. When a call throws `loggedOut`, let the person log in again.
 - The login is the whole Mac's: Terminal's `firebase` uses the same one, and `logOut()` logs it out too.
 
+## Hosting
+
+```swift
+let previews = try await firebase.hosting.deployPreview(from: folder, to: "pr-7", in: "my-app-1a2b3")
+for preview in previews {
+    print(preview.site, preview.url)
+}
+```
+
+- **A preview** has the sites in the folder's firebase.json, each at an address of its own. It lasts 7 days, or as long as `expiresIn:` says. A deploy to the same channel replaces it.
+- **Scripts:** a deploy runs the scripts that firebase.json names, as in Terminal, so deploy only folders you trust. When a script fails, the error ends with the last lines that were printed. That can be 40 lines, so give its `message` room.
+- **More than the preview:** a function that a rewrite pins to the site (`pinTag`) is deployed too, for everyone. And Firebase Authentication then allows the preview's address.
+- **The folder's own settings** count, as in Terminal: an alias in its `.firebaserc` wins over a project ID with the same name, and an account chosen for that folder wins over the default one.
+- **The live channel:** no call deploys to it or deletes it. `firebase.cli` can run `deploy`, with `--config=` and the full path of firebase.json, without symbolic links: otherwise the CLI misses an account chosen for that folder. Give it a longer `timeout:`. Run `hosting:sites:list` with the same `--config=` first: it throws when no one is logged in, while a deploy can go on with Google's application default credentials.
+- **The Hosting API:** every call turns it on in the project when it is off, as the CLI does.
+
 ## Crashlytics
 
 ```swift
@@ -96,7 +112,7 @@ let patient = Firebase(settings: settings)
 | Setting | Default | What it is for |
 |---|---|---|
 | `timeout` | 60 seconds | Each command. `json` and `run` also take a `timeout:` for one call |
-| `longTimeout` | 30 minutes | `uploadSymbols`, and later deploys and uploads of builds |
+| `longTimeout` | 30 minutes | `deployPreview` and `uploadSymbols` |
 
 Times are in seconds. A time under 1 second, or NaN, becomes 1 second, and `.infinity` means no limit. A command that is cancelled or runs out of time is stopped, with the programs it started. They get 2 seconds to clean up.
 

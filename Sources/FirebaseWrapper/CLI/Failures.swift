@@ -36,11 +36,12 @@ extension FirebaseCLI {
     }
 
     /// The words of a command that answers in words and failed: from the last line that starts with "Error: " to the end.
-    /// nil when it has none.
-    static func words(inAnswer printed: String) -> String? {
+    /// `before`: what it printed until then. nil when it has no words.
+    static func words(inAnswer printed: String) -> (words: String, before: Substring)? {
         let lines = printed.split(separator: "\n", omittingEmptySubsequences: false)
         guard let start = lines.last(where: { $0.hasPrefix("Error: ") })?.startIndex else { return nil }
-        return printed[start...].dropFirst("Error: ".count).trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = printed[start...].dropFirst("Error: ".count)
+        return (words.trimmingCharacters(in: .whitespacesAndNewlines), printed[..<start])
     }
 
     /// The words of a `firebase` that couldn't start, or gave no answer. They are in one line among others, such as a
@@ -73,6 +74,31 @@ extension Firebase.Error {
         }
     }
 
+    /// A deploy that stopped because a script of the project failed; nil when it was something else. `words`: the CLI's,
+    /// which have only the exit code of the script. The reason is in the last lines that were printed: `before` those
+    /// words on standard output, and on standard error.
+    init?(script words: String, before printed: some StringProtocol, standardError: String) {
+        guard [" predeploy error: ", " postdeploy error: "].contains(where: words.contains) else { return nil }
+        self = .failed(([words] + Self.lastLines(of: printed) + Self.lastLines(of: standardError)).joined(separator: "\n"))
+    }
+
+    /// The last 20 lines that aren't blank, in plain words. The reason stands above a stack trace, so only the first line
+    /// of one counts. A tool that is one very long line can be shown whole, so a line is cut. It starts at the end,
+    /// because a build can print a lot.
+    private static func lastLines(of printed: some StringProtocol) -> [String] {
+        // As JavaScript and Java, Ruby, and Dart write them.
+        let trace = /\s+(?:at|from) |#[0-9]+ {2,}|<asynchronous suspension>/
+        var lines: [String] = []
+        for line in printed.split(whereSeparator: \.isNewline).reversed() {
+            let line = String(line).withoutTerminalCodes
+            if line.allSatisfy(\.isWhitespace) { continue }
+            if line.prefixMatch(of: trace) != nil, lines.last?.prefixMatch(of: trace) != nil { lines.removeLast() }
+            if lines.count == 20 { break }
+            lines.append(line.count > 500 ? line.prefix(500) + "…" : line)
+        }
+        return lines.reversed()
+    }
+
     /// What the CLI's words mean. The first rule that fits counts.
     init(words: String) {
         // Such a hint only names a command for Terminal. It goes on to the end of its line.
@@ -88,6 +114,8 @@ extension Firebase.Error {
             self = .timedOut
         } else if let status = words.firstMatch(of: /HTTP Error: ([0-9]+),?/) {
             self.init(status: String(status.1), googlesWords: words[status.range.upperBound...])
+        } else if ["could not find channels for site", "could not find sites for project"].contains(where: words.contains) {
+            self = .notFound
         } else if words.contains("Unable to parse JSON") {
             self = .unreadable()  // Such as a web page, with a code that says that all is well.
         } else {

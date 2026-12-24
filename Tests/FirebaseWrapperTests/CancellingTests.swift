@@ -5,7 +5,8 @@ import Testing
 @Suite struct CancellingTests {
     @Test(arguments: [
         "account.isAuthenticated", "account.currentAccount", "account.startLogIn", "account.finishLogIn", "account.logOut", "projects.list",
-        "apps.list", "apps.sdkConfig", "crashlytics.issue", "crashlytics.setState", "crashlytics.reports", "crashlytics.report",
+        "apps.list", "apps.sdkConfig", "hosting.sites", "hosting.channels", "hosting.deployPreview", "hosting.deleteChannel",
+        "crashlytics.issue", "crashlytics.setState", "crashlytics.reports", "crashlytics.report",
         "crashlytics.events(ofIssue:)", "crashlytics.events", "crashlytics.notes", "crashlytics.addNote", "crashlytics.deleteNote",
         "crashlytics.uploadSymbols",
     ])
@@ -23,6 +24,10 @@ import Testing
             case "projects.list": _ = try await firebase.projects.list()
             case "apps.list": _ = try await firebase.apps.list(in: "my-app")
             case "apps.sdkConfig": _ = try await firebase.apps.sdkConfig(for: "1:1:ios:a")
+            case "hosting.sites": _ = try await firebase.hosting.sites(in: "my-app")
+            case "hosting.channels": _ = try await firebase.hosting.channels(of: "my-blog", in: "my-app")
+            case "hosting.deployPreview": _ = try await firebase.hosting.deployPreview(from: URL(filePath: "/Sites/Shop"), to: "pr-7", in: "my-app")
+            case "hosting.deleteChannel": try await firebase.hosting.deleteChannel("pr-7", of: "my-blog", in: "my-app")
             case "crashlytics.issue": _ = try await firebase.crashlytics.issue("a1", for: Crash.app)
             case "crashlytics.setState": try await firebase.crashlytics.setState(.closed, ofIssue: "a1", for: Crash.app)
             case "crashlytics.reports": _ = try await firebase.crashlytics.reports(for: Crash.app)

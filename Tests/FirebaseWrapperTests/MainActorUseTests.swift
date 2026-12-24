@@ -25,6 +25,23 @@ private struct FakeApps: Firebase.AppsClient {
     func sdkConfig(for app: Firebase.AppID) async throws(Firebase.Error) -> Firebase.SDKConfig { throw .notFound }
 }
 
+/// Keeps what it is asked for, in words.
+private actor FakeHosting: Firebase.HostingClient {
+    private(set) var deploys: [String] = []
+
+    func sites(in project: Firebase.Project.ID) async throws(Firebase.Error) -> [Firebase.Site] { [] }
+    func channels(of site: Firebase.Site.ID, in project: Firebase.Project.ID) async throws(Firebase.Error) -> [Firebase.Channel] { [] }
+    func deployPreview(
+        from folder: URL, to channel: Firebase.Channel.ID, in project: Firebase.Project.ID, targets: [String], expiresIn: TimeInterval?
+    ) async throws(Firebase.Error) -> [Firebase.Preview] {
+        deploys.append("\(channel) \(targets) \(expiresIn.map { "\($0)" } ?? "nil")")
+        return []
+    }
+    func deleteChannel(
+        _ channel: Firebase.Channel.ID, of site: Firebase.Site.ID, in project: Firebase.Project.ID
+    ) async throws(Firebase.Error) {}
+}
+
 /// Keeps the limits and the filters that it gets.
 private actor FakeCrashlytics: Firebase.CrashlyticsClient {
     private(set) var limits: [Int] = []
@@ -96,6 +113,21 @@ private actor FakeCrashlytics: Firebase.CrashlyticsClient {
         #expect(try await apps.list(in: "my-app") == [app])
         #expect(try await apps.list(in: "my-app", platform: .apple).isEmpty)
         await #expect(throws: Firebase.Error.notFound) { try await apps.sdkConfig(for: "1:42:web:99ff") }
+    }
+
+    @Test func anAppCanMakeEveryModelOfTheOtherAreas() throws {
+        let url = try #require(URL(string: "https://my-shop.web.app"))
+        #expect(Firebase.Site(id: "my-shop", url: url, app: app.id).app == "1:42:web:99ff")
+        #expect(Firebase.Channel(id: "live", url: url, releasedAt: .now, expiresAt: nil).id == "live")
+        #expect(Firebase.Preview(site: "my-shop", target: nil, url: url, expiresAt: .now).site == "my-shop")
+    }
+
+    @Test func theShorterCallsOfTheOtherAreasReachAFake() async throws {
+        let fakeHosting = FakeHosting()
+        let hosting: any Firebase.HostingClient = fakeHosting
+
+        #expect(try await hosting.deployPreview(from: URL(filePath: "/Sites/Shop"), to: "pr-7", in: "my-app").isEmpty)
+        #expect(await fakeHosting.deploys == ["pr-7 [] nil"])
     }
 
     @Test func anAppCanMakeEveryCrashlyticsModel() {

@@ -4,10 +4,10 @@ extension Firebase {
         public let id: String
         public let number: String
         public let name: String?
-        /// nil when Google doesn't name one. The project can have sites all the same.
-        public let defaultSite: String?
+        /// nil when Google doesn't name one. The project can have sites all the same: `hosting.sites` lists them.
+        public let defaultSite: Site.ID?
 
-        public init(id: String, number: String, name: String?, defaultSite: String?) {
+        public init(id: String, number: String, name: String?, defaultSite: Site.ID?) {
             self.id = id
             self.number = number
             self.name = name
