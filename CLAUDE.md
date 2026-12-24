@@ -18,7 +18,7 @@ No test runs the real `firebase`, and none is planned. The source code of [fireb
 
 ## Rules
 
-- The package never reads, stores or passes on a token: `firebase` keeps the login. Never read the log of a command that answers in text, because `logout` writes the token there. Never run `login:list --json`, which prints the tokens of every account.
+- The package never reads, stores or passes on a token: `firebase` keeps the login. Never read the log of a command that answers in text, because `logout` writes the token there. Never run `login:list --json`, which prints the tokens of every account: `execute` refuses the commands of the login with `--json` or `--debug`.
 - Never build a command from a string or run it through a shell: arguments go to `firebase` one by one. An option and its value are one argument, `--name=value`. As two, a value that starts with "-" would be an option.
 - No singletons: no `static let shared`, `live` or `default` instance of a client or runner. Callers build `Firebase()` or `FirebaseCLI()` and pass them in. Plain constants, such as `Firebase.Settings.defaults`, are fine.
 - Keep `README.md` and the design in step with changes to public behavior.

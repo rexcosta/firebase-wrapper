@@ -1,0 +1,16 @@
+/// The clients for Firebase, which run Google's own tools. Each area is given as its protocol: pass the one your code
+/// needs, and its tests can pass a fake.
+public struct Firebase: Sendable {
+    /// The generic layer, for anything the typed calls don't cover.
+    public let cli: FirebaseCLI
+
+    /// Builds the clients for the `firebase` on this Mac.
+    public init(settings: Settings = .defaults) {
+        self.init(cli: FirebaseCLI(settings: settings))
+    }
+
+    /// Builds the clients over a CLI of your own, such as a stub in tests.
+    public init(cli: FirebaseCLI) {
+        self.cli = cli
+    }
+}

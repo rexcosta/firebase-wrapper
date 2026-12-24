@@ -1,0 +1,105 @@
+import Foundation
+
+extension FirebaseCLI {
+    /// The oldest `firebase` that this package supports is 16.0.0.
+    private static let oldestMajorVersion = 16
+
+    /// Why a command failed. `words`: the CLI's own on standard output; nil when it has none there. An old `firebase`
+    /// often doesn't know a command and doesn't say so, so its version is asked before the words count. `timeout`: the
+    /// limit that the command had.
+    func failure(of result: CommandResult, to command: String?, words: String? = nil, timeout: TimeInterval) async -> Firebase.Error {
+        // `env` ends with this code when it can't find Node.js.
+        if result.exitCode == 127 { return .notInstalled }
+        if let age = Firebase.Error(ageIn: result.stderr) { return age }
+
+        do {
+            if let version = try await outdatedVersion(timeout: min(timeout, settings.timeout)) { return .outdated("firebase \(version)") }
+        } catch {
+            // Whatever else happened to that second command, the first failure counts.
+            if error == .cancelled { return .cancelled }
+        }
+
+        guard let words = words ?? Self.words(onStandardError: result.stderr) else {
+            return .failed("firebase gave no answer" + (command.map { " to \($0)" } ?? ""))
+        }
+        return Firebase.Error(words: words)
+    }
+
+    /// The version of a `firebase` that is too old; nil when it is new enough, or doesn't say.
+    private func outdatedVersion(timeout: TimeInterval) async throws(Firebase.Error) -> String? {
+        let result = try await execute(["--version"], timeout: timeout)
+        let printed = String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let version = printed.prefixMatch(of: /([0-9]+)\.[0-9]+\.[0-9]+\S*/), let major = Int(version.1),
+            major < Self.oldestMajorVersion
+        else { return nil }
+        return String(version.0)
+    }
+
+    /// The words of a command that answers in words and failed: from the last line that starts with "Error: " to the end.
+    /// nil when it has none.
+    static func words(inAnswer printed: String) -> String? {
+        let lines = printed.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let start = lines.last(where: { $0.hasPrefix("Error: ") })?.startIndex else { return nil }
+        return printed[start...].dropFirst("Error: ".count).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The words of a `firebase` that couldn't start, or gave no answer. They are in one line among others, such as a
+    /// stack trace or progress lines. For an option or an argument that is wrong, that line starts with "error: ".
+    private static func words(onStandardError printed: String) -> String? {
+        let lines = printed.split(separator: "\n")
+        let words = lines.lazy.compactMap { line in line.range(of: "Error: ").map { line[$0.upperBound...] } }.first
+        return (words ?? lines.first { $0.hasPrefix("error: ") }?.dropFirst("error: ".count)).map(String.init)
+    }
+}
+
+extension Firebase.Error {
+    static let unreachable = Self.failed("Firebase can't be reached")
+
+    /// A request that Google refused without words of its own.
+    static func refused(status: some StringProtocol) -> Self { .failed("Google refused the request (HTTP \(status))") }
+
+    /// What the CLI says on standard error when it, or its Node.js, is too old to start; nil when it doesn't say that.
+    fileprivate init?(ageIn text: String) {
+        if let version = text.firstMatch(of: /CLI is out of date \(on ([^ ,)]+)/) {
+            self = .outdated("firebase \(version.1)")
+        } else if let version = text.firstMatch(of: /is incompatible with Node\.js v([^ ]+)/) {
+            self = .outdated("Node.js \(version.1)")
+        } else {
+            return nil
+        }
+    }
+
+    /// What the CLI's words mean. The first rule that fits counts.
+    init(words: String) {
+        // Such a hint only names a command for Terminal. It goes on to the end of its line.
+        let words = words.replacing(/\s(?:Run|See) 'firebase .*/, with: "")
+        let loggedOut = [
+            "have you run firebase login", "firebase login --reauth", "Command requires authentication", "HTTP Error: 401",
+        ]
+        if loggedOut.contains(where: words.contains) {
+            self = .loggedOut
+        } else if words.contains("Failed to make request") {
+            self = .unreachable
+        } else if words.contains("Timeout reached") {
+            self = .timedOut
+        } else if let status = words.firstMatch(of: /HTTP Error: ([0-9]+),?/) {
+            self.init(status: String(status.1), googlesWords: words[status.range.upperBound...])
+        } else {
+            // That file is gone with the command's folder.
+            let words = words.replacing("See firebase-debug.log for more info.", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            self = .failed(words.isEmpty ? "firebase gave no reason" : words)
+        }
+    }
+
+    /// A request that Google refused. Its words can be missing, which the CLI calls "Unknown Error", or a whole web page.
+    private init(status: String, googlesWords: Substring) {
+        let words = googlesWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        if status == "404" {
+            self = .notFound
+        } else if words.isEmpty || words == "Unknown Error" || words.hasPrefix("<") {
+            self = .refused(status: status)
+        } else {
+            self = .failed("\(words) (HTTP \(status))")
+        }
+    }
+}
