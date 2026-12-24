@@ -46,6 +46,8 @@ import Testing
         ("Invalid project id: My App.\nNote: Project id must be all lowercase.",
          .failed("Invalid project id: My App.\nNote: Project id must be all lowercase.")),
         ("Failed to list Firebase projects. See firebase-debug.log for more info.", .failed("Failed to list Firebase projects.")),
+        ("Failed to list Firebase apps: Unable to parse JSON: SyntaxError: Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON",
+         .failed("Firebase sent an answer this app cannot read")),
         ("", .failed("firebase gave no reason")),
     ])
     func theWordsOfTheCLIBecomeAnError(words: String, expected: Firebase.Error) {

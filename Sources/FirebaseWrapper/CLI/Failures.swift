@@ -27,7 +27,7 @@ extension FirebaseCLI {
 
     /// The version of a `firebase` that is too old; nil when it is new enough, or doesn't say.
     private func outdatedVersion(timeout: TimeInterval) async throws(Firebase.Error) -> String? {
-        let result = try await execute(["--version"], timeout: timeout)
+        let (result, _) = try await execute(["--version"], timeout: timeout)
         let printed = String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard let version = printed.prefixMatch(of: /([0-9]+)\.[0-9]+\.[0-9]+\S*/), let major = Int(version.1),
             major < Self.oldestMajorVersion
@@ -58,6 +58,10 @@ extension Firebase.Error {
     /// A request that Google refused without words of its own.
     static func refused(status: some StringProtocol) -> Self { .failed("Google refused the request (HTTP \(status))") }
 
+    static func unreadable(_ error: (any Error)? = nil) -> Self {
+        .failed("Firebase sent an answer this app cannot read", underlying: error)
+    }
+
     /// What the CLI says on standard error when it, or its Node.js, is too old to start; nil when it doesn't say that.
     fileprivate init?(ageIn text: String) {
         if let version = text.firstMatch(of: /CLI is out of date \(on ([^ ,)]+)/) {
@@ -84,11 +88,78 @@ extension Firebase.Error {
             self = .timedOut
         } else if let status = words.firstMatch(of: /HTTP Error: ([0-9]+),?/) {
             self.init(status: String(status.1), googlesWords: words[status.range.upperBound...])
+        } else if words.contains("Unable to parse JSON") {
+            self = .unreadable()  // Such as a web page, with a code that says that all is well.
         } else {
             // That file is gone with the command's folder.
             let words = words.replacing("See firebase-debug.log for more info.", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
             self = .failed(words.isEmpty ? "firebase gave no reason" : words)
         }
+    }
+
+    /// What a failed command says, with its log. Some words leave out the reason, and the log has it. One of them is
+    /// about JSON, for a web page that came instead of an answer. The CLI also says that a login has ended when it
+    /// couldn't reach Google to renew it: the log tells the two apart.
+    init(words: String, log: String) {
+        let hasNoReason = words.isEmpty || words.hasPrefix("Failed to list")
+            || ["See firebase-debug.log", "credentials are no longer valid", "Unable to parse JSON"].contains(where: words.contains)
+        if hasNoReason, let reason = Self(log: log) {
+            self = reason
+        } else {
+            self.init(words: words)
+        }
+    }
+
+    /// The reason of a failure in the log of a command; nil when it has none. The last one counts.
+    init?(log: String) {
+        // Each entry starts with its level. A line without one goes on with the entry before it.
+        var entries: [String] = []
+        for line in log.split(separator: "\n", omittingEmptySubsequences: false) {
+            if entries.isEmpty || ["[debug] ", "[info] ", "[warn] ", "[error] "].contains(where: line.hasPrefix) {
+                entries.append(String(line))
+            } else {
+                entries[entries.count - 1] += "\n\(line)"
+            }
+        }
+        // Those that can tell a reason also have their time.
+        entries = entries.filter { $0.hasPrefix("[debug] [") }.map { $0.trimmingCharacters(in: .newlines) }
+        for (index, entry) in entries.enumerated().reversed() {
+            if let reason = Self(logEntry: entry, next: entries.dropFirst(index + 1).first ?? "") {
+                self = reason
+                return
+            }
+        }
+        return nil
+    }
+
+    /// The reason in one entry of a log; nil when it has none. `next`: the entry after it.
+    private init?(logEntry entry: String, next: String) {
+        // The CLI asks for its own news beside the command, and that can fail alone. A body can say anything.
+        if entry.contains("https://firebase-public.firebaseio.com/") || entry.contains(" [apiv2][body] ") { return nil }
+
+        if let words = entry.range(of: " had HTTP Error: ") {
+            self.init(words: "HTTP Error: \(entry[words.upperBound...])")
+        } else if entry.contains("*** [apiv2] error from fetch(") {
+            self = entry.contains("AbortError") ? .timedOut : .unreachable
+        } else if let answer = entry.firstMatch(of: /<<< \[apiv2\]\[status\] [A-Z]+ (\S+) ([45][0-9][0-9])$/) {
+            if answer.1.hasPrefix("https://www.googleapis.com/oauth2/"), ["400", "401"].contains(answer.2) {
+                self = .loggedOut  // Google refused to renew the login.
+            } else {
+                self.init(words: "HTTP Error: \(answer.2), \(Self.googlesWords(inBody: next))")
+            }
+        } else {
+            return nil
+        }
+    }
+
+    /// Google's words in the entry with the body of an answer; empty when it has none.
+    private static func googlesWords(inBody entry: String) -> String {
+        struct Body: Decodable {
+            struct Refusal: Decodable { var message: String }
+            var error: Refusal
+        }
+        guard entry.contains(" [apiv2][body] "), let json = entry.firstIndex(of: "{") else { return "" }
+        return (try? JSONDecoder().decode(Body.self, from: Data(entry[json...].utf8)))?.error.message ?? ""
     }
 
     /// A request that Google refused. Its words can be missing, which the CLI calls "Unknown Error", or a whole web page.

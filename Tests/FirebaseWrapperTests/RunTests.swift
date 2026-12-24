@@ -38,8 +38,9 @@ import Testing
         let cli = FirebaseCLI(runner: stub, locate: { "/bin/firebase" }, settings: Firebase.Settings(timeout: 20))
         for timeout in [5, 600] as [TimeInterval] {
             await #expect(throws: Firebase.Error.self) { try await cli.run(["login"], timeout: timeout) }
+            await #expect(throws: Firebase.Error.self) { let _: String = try await cli.json(["use"], timeout: timeout) }
         }
-        #expect(stub.calls.map(\.command.timeout) == [5, 5, 600, 20])
+        #expect(stub.calls.map(\.command.timeout) == [5, 5, 5, 5, 600, 20, 600, 20])
     }
 
     @Test(arguments: ["", "-x"])
