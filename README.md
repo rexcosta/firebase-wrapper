@@ -2,7 +2,7 @@
 
 A Swift package that runs Google's [Firebase CLI](https://firebase.google.com/docs/cli) (`firebase`) for Mac apps. It has typed calls for the account, projects, apps, Hosting, Functions, App Distribution and Crashlytics, through `Firebase()`, and a generic layer that runs any `firebase` command, decodes its JSON and says what went wrong. The login stays with `firebase`, which keeps the token: the package never sees it.
 
-**Status:** it has every call planned for version 1.0.0. Nothing here has run against a real `firebase`: the commands, and the shapes of the answers, come from the source code of firebase-tools 16.0.1. Google Analytics comes later, as a product of its own.
+**Status:** version 1.0.0 has every call planned for Firebase. Nothing here has run against a real `firebase`: the commands, and the shapes of the answers, come from the source code of firebase-tools 16.0.1. Google Analytics comes later, as a product of its own.
 
 ## Requirements
 
@@ -168,13 +168,13 @@ To test against `firebase`'s exact output instead, make a `FirebaseCLI` with a `
 Add the package to your `Package.swift`:
 
 ```swift
-dependencies: [.package(url: "https://github.com/rexcosta/firebase-wrapper", branch: "main")],
+dependencies: [.package(url: "https://github.com/rexcosta/firebase-wrapper", from: "1.0.0")],
 targets: [
     .target(name: "YourTarget", dependencies: [.product(name: "FirebaseWrapper", package: "firebase-wrapper")]),
 ]
 ```
 
-Follow `main` until version 1.0.0.
+`from: "1.0.0"` takes the newest `1.x` version. To follow `main` instead, use `branch: "main"`.
 
 The command runner, `CommandRunner` and `ProcessRunner`, is part of `FirebaseWrapper`. An app that also uses gh-wrapper or jira-wrapper, which have the same runner, writes `FirebaseWrapper.CommandRunner` where it names the type.
 
