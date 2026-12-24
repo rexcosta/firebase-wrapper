@@ -40,6 +40,17 @@ enum Answer<Value: Decodable>: Decodable {
     }
 }
 
+/// Reads what Google can leave out.
+extension KeyedDecodingContainer {
+    /// nil when it is missing or empty.
+    func text(_ key: Key) throws -> String? { try decodeIfPresent(String.self, forKey: key)?.nilWhenEmpty }
+}
+
+extension String {
+    /// Google leaves out most empty values, but not all.
+    var nilWhenEmpty: String? { isEmpty ? nil : self }
+}
+
 extension Date {
     /// Google's dates, "2026-12-22T10:00:00Z", have 0 to 9 digits after the seconds. Older versions of macOS are said to
     /// refuse some of those, so the fraction is read apart from the rest.

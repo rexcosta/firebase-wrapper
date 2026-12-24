@@ -2,6 +2,8 @@
 /// needs, and its tests can pass a fake.
 public struct Firebase: Sendable {
     public let account: any AccountClient
+    public let projects: any ProjectsClient
+    public let apps: any AppsClient
     /// The generic layer, for anything the typed calls don't cover.
     public let cli: FirebaseCLI
 
@@ -14,5 +16,7 @@ public struct Firebase: Sendable {
     public init(cli: FirebaseCLI) {
         self.cli = cli
         account = CLIAccount(cli: cli)
+        projects = CLIProjects(cli: cli)
+        apps = CLIApps(cli: cli)
     }
 }

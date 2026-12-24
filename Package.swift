@@ -8,6 +8,6 @@ let package = Package(
     dependencies: [.package(url: "https://github.com/swiftlang/swift-subprocess.git", from: "1.0.3")],
     targets: [
         .target(name: "FirebaseWrapper", dependencies: [.product(name: "Subprocess", package: "swift-subprocess")]),
-        .testTarget(name: "FirebaseWrapperTests", dependencies: ["FirebaseWrapper"]),
+        .testTarget(name: "FirebaseWrapperTests", dependencies: ["FirebaseWrapper"], resources: [.copy("Fixtures")]),
     ]
 )

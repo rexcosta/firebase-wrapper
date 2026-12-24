@@ -14,4 +14,9 @@ extension Firebase {
             self.defaultSite = defaultSite
         }
     }
+
+    public protocol ProjectsClient: Sendable {
+        /// Every project the account can see.
+        func list() async throws(Error) -> [Project]
+    }
 }

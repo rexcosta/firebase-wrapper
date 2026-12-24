@@ -4,7 +4,8 @@ import Testing
 
 @Suite struct CancellingTests {
     @Test(arguments: [
-        "account.isAuthenticated", "account.currentAccount", "account.startLogIn", "account.finishLogIn", "account.logOut",
+        "account.isAuthenticated", "account.currentAccount", "account.startLogIn", "account.finishLogIn", "account.logOut", "projects.list",
+        "apps.list", "apps.sdkConfig",
     ])
     func aCancelledTaskThrowsCancelledAndLeavesNoFolder(call: String) async {
         let stub = StubFirebase()
@@ -17,6 +18,9 @@ import Testing
             case "account.startLogIn": _ = try await firebase.account.startLogIn()
             case "account.finishLogIn": try await firebase.account.finishLogIn(code: "4/0AbC")
             case "account.logOut": try await firebase.account.logOut()
+            case "projects.list": _ = try await firebase.projects.list()
+            case "apps.list": _ = try await firebase.apps.list(in: "my-app")
+            case "apps.sdkConfig": _ = try await firebase.apps.sdkConfig(for: "1:1:ios:a")
             default: Issue.record("no such call: \(call)")
             }
         }
