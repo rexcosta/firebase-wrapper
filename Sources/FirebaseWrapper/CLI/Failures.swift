@@ -36,11 +36,12 @@ extension FirebaseCLI {
     }
 
     /// The words of a command that answers in words and failed: from the last line that starts with "Error: " to the end.
-    /// nil when it has none.
-    static func words(inAnswer printed: String) -> String? {
+    /// `before`: what it printed until then. nil when it has no words.
+    static func words(inAnswer printed: String) -> (words: String, before: Substring)? {
         let lines = printed.split(separator: "\n", omittingEmptySubsequences: false)
         guard let start = lines.last(where: { $0.hasPrefix("Error: ") })?.startIndex else { return nil }
-        return printed[start...].dropFirst("Error: ".count).trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = printed[start...].dropFirst("Error: ".count)
+        return (words.trimmingCharacters(in: .whitespacesAndNewlines), printed[..<start])
     }
 
     /// The words of a `firebase` that couldn't start, or gave no answer. They are in one line among others, such as a
@@ -73,6 +74,31 @@ extension Firebase.Error {
         }
     }
 
+    /// A deploy that stopped because a script of the project failed; nil when it was something else. `words`: the CLI's,
+    /// which have only the exit code of the script. The reason is in the last lines that were printed: `before` those
+    /// words on standard output, and on standard error.
+    init?(script words: String, before printed: some StringProtocol, standardError: String) {
+        guard [" predeploy error: ", " postdeploy error: "].contains(where: words.contains) else { return nil }
+        self = .failed(([words] + Self.lastLines(of: printed) + Self.lastLines(of: standardError)).joined(separator: "\n"))
+    }
+
+    /// The last 20 lines that aren't blank, in plain words. The reason stands above a stack trace, so only the first line
+    /// of one counts. A tool that is one very long line can be shown whole, so a line is cut. It starts at the end,
+    /// because a build can print a lot.
+    private static func lastLines(of printed: some StringProtocol) -> [String] {
+        // As JavaScript and Java, Ruby, and Dart write them.
+        let trace = /\s+(?:at|from) |#[0-9]+ {2,}|<asynchronous suspension>/
+        var lines: [String] = []
+        for line in printed.split(whereSeparator: \.isNewline).reversed() {
+            let line = String(line).withoutTerminalCodes
+            if line.allSatisfy(\.isWhitespace) { continue }
+            if line.prefixMatch(of: trace) != nil, lines.last?.prefixMatch(of: trace) != nil { lines.removeLast() }
+            if lines.count == 20 { break }
+            lines.append(line.count > 500 ? line.prefix(500) + "…" : line)
+        }
+        return lines.reversed()
+    }
+
     /// What the CLI's words mean. The first rule that fits counts.
     init(words: String) {
         // Such a hint only names a command for Terminal. It goes on to the end of its line.
@@ -84,10 +110,12 @@ extension Firebase.Error {
             self = .loggedOut
         } else if words.contains("Failed to make request") {
             self = .unreachable
-        } else if words.contains("Timeout reached") {
+        } else if ["Timeout reached", "failed: timed out after"].contains(where: words.contains) {
             self = .timedOut
         } else if let status = words.firstMatch(of: /HTTP Error: ([0-9]+),?/) {
             self.init(status: String(status.1), googlesWords: words[status.range.upperBound...])
+        } else if ["could not find channels for site", "could not find sites for project"].contains(where: words.contains) {
+            self = .notFound
         } else if words.contains("Unable to parse JSON") {
             self = .unreadable()  // Such as a web page, with a code that says that all is well.
         } else {
@@ -97,10 +125,32 @@ extension Firebase.Error {
         }
     }
 
-    /// What a failed command says, with its log. Some words leave out the reason, and the log has it. One of them is
-    /// about JSON, for a web page that came instead of an answer. The CLI also says that a login has ended when it
-    /// couldn't reach Google to renew it: the log tells the two apart.
+    /// What a failed command says, with its log.
     init(words: String, log: String) {
+        if let reason = Self.reasonAfterTheUpload(words) {
+            self = .failed("The build was uploaded, but not sent: \(Self(reasonIn: String(reason), log: log).message)")
+        } else {
+            self.init(reasonIn: words, log: log)
+        }
+    }
+
+    /// The CLI's words about a step of `distribute` that comes after the upload; nil for any other failure.
+    private static func reasonAfterTheUpload(_ words: String) -> Substring? {
+        let steps = [
+            // Waiting until Google has read the build. When Google refuses it, its own words follow the same start.
+            #/Failed to upload release\. (?=Task index |[A-Z][a-z ]* to https:\S+/operations/)/#,
+            // Asking about an .aab again. The CLI has words of its own for the first time, before the upload.
+            #/(?=[A-Z][a-z ]* to https:\S+/aabInfo)/#,
+            #/failed to update release notes with /#,
+            #/failed to distribute to testers/groups: /#,
+        ]
+        return steps.lazy.compactMap { words.prefixMatch(of: $0) }.first.map { words[$0.range.upperBound...] }
+    }
+
+    /// Some words leave out the reason, and the log has it. One of them is about JSON, for a web page that came instead
+    /// of an answer. The CLI also says that a login has ended when it couldn't reach Google to renew it: the log tells
+    /// the two apart.
+    private init(reasonIn words: String, log: String) {
         let hasNoReason = words.isEmpty || words.hasPrefix("Failed to list")
             || ["See firebase-debug.log", "credentials are no longer valid", "Unable to parse JSON"].contains(where: words.contains)
         if hasNoReason, let reason = Self(log: log) {

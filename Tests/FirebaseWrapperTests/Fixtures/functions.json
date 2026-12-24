@@ -1,0 +1,62 @@
+{
+  "status": "success",
+  "result": [
+    {
+      "platform": "gcfv2",
+      "id": "newOrder",
+      "project": "my-app",
+      "region": "europe-west1",
+      "eventTrigger": {
+        "eventType": "google.cloud.firestore.document.v1.created",
+        "retry": false,
+        "eventFilters": {
+          "database": "(default)"
+        },
+        "eventFilterPathPatterns": {
+          "document": "orders/{id}"
+        },
+        "triggerRegion": "europe-west1"
+      },
+      "entryPoint": "newOrder",
+      "runtime": "nodejs22",
+      "source": {
+        "storageSource": {
+          "bucket": "gcf-v2-sources",
+          "object": "newOrder/function-source.zip"
+        }
+      },
+      "environmentVariables": {
+        "API_KEY": "not-for-the-app"
+      },
+      "timeoutSeconds": 60,
+      "uri": "https://neworder-1a2b3c-ew.a.run.app",
+      "availableMemoryMb": 244.140625,
+      "cpu": 1,
+      "labels": {
+        "deployment-tool": "cli-firebase"
+      },
+      "runServiceId": "neworder",
+      "codebase": "default",
+      "state": "ACTIVE"
+    },
+    {
+      "platform": "gcfv1",
+      "id": "pay",
+      "project": "my-app",
+      "region": "us-central1",
+      "httpsTrigger": {},
+      "entryPoint": "pay",
+      "runtime": "nodejs20",
+      "uri": "https://us-central1-my-app.cloudfunctions.net/pay",
+      "securityLevel": "SECURE_ALWAYS",
+      "ingressSettings": "ALLOW_ALL",
+      "labels": {
+        "deployment-tool": "cli-firebase"
+      },
+      "availableMemoryMb": "256",
+      "timeoutSeconds": 60,
+      "codebase": "default",
+      "state": "ACTIVE"
+    }
+  ]
+}

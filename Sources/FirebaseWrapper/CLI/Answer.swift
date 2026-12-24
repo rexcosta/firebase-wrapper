@@ -26,9 +26,7 @@ enum Answer<Value: Decodable>: Decodable {
 
     /// The answer in what a command printed; nil when it has none.
     init?(in output: Data) throws(Firebase.Error) {
-        // The last one counts: the scripts of a deploy print there first. The values inside a result are indented
-        // further, so only an answer starts like this.
-        guard let start = output.range(of: Data("{\n  \"status\": \"".utf8), options: .backwards)?.lowerBound else { return nil }
+        guard let start = output.startOfAnswer else { return nil }
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { try Date(inGooglesForm: $0) }
@@ -52,6 +50,15 @@ struct AnyKey: CodingKey {
 
     init(stringValue: String) { self.stringValue = stringValue }
     init?(intValue: Int) { nil }
+}
+
+extension Data {
+    /// Where the answer starts in what a command printed; nil when it has none. The last one counts: the scripts of a
+    /// deploy print there first. The values inside a result are indented further, so only an answer starts like this.
+    fileprivate var startOfAnswer: Index? { range(of: Data("{\n  \"status\": \"".utf8), options: .backwards)?.lowerBound }
+
+    /// What a command printed before its answer, such as what the scripts of a deploy print.
+    var beforeTheAnswer: String { String(decoding: self[..<(startOfAnswer ?? endIndex)], as: UTF8.self) }
 }
 
 /// A number, which Google can send as text: 12 or "12".

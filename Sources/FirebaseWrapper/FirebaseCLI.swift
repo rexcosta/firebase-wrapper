@@ -29,14 +29,23 @@ public struct FirebaseCLI: Sendable {
     public func json<T: Decodable>(
         _ arguments: [String], project: Firebase.Project.ID? = nil, timeout: TimeInterval? = nil
     ) async throws(Firebase.Error) -> T {
+        try await json(arguments, project: project, files: [:], timeout: timeout)
+    }
+
+    /// The same, for a command that reads `files`: texts by the name that they get in its folder.
+    func json<T: Decodable>(
+        _ arguments: [String], project: Firebase.Project.ID? = nil, files: [String: String], timeout: TimeInterval? = nil
+    ) async throws(Firebase.Error) -> T {
         // `--debug` keeps the log, which can have the reason of a failure. A project's scripts would get that setting too.
         let options = try Self.option(for: project) + ["--json"] + (Self.runsScripts(arguments) ? [] : ["--debug"])
         let timeout = timeout ?? settings.timeout
-        let (result, log) = try await execute(arguments + options, timeout: timeout, readsLog: true)
+        let (result, log) = try await execute(arguments + options, files: files, timeout: timeout, readsLog: true)
 
         switch try Answer<T>(in: result.stdout) {
         case .success(let value)?: return value
-        case .error(let words)?: throw Firebase.Error(words: words, log: log)
+        case .error(let words)?:
+            throw Firebase.Error(script: words, before: result.stdout.beforeTheAnswer, standardError: result.stderr)
+                ?? Firebase.Error(words: words, log: log)
         case nil: throw await failure(of: result, to: arguments.first, timeout: timeout)
         }
     }
@@ -49,7 +58,9 @@ public struct FirebaseCLI: Sendable {
         let (result, _) = try await execute(arguments + Self.option(for: project), timeout: timeout)
         let printed = String(decoding: result.stdout, as: UTF8.self)
         guard result.exitCode == 0 else {
-            throw await failure(of: result, to: arguments.first, words: Self.words(inAnswer: printed), timeout: timeout)
+            let answer = Self.words(inAnswer: printed)
+            if let answer, let error = Firebase.Error(script: answer.words, before: answer.before, standardError: result.stderr) { throw error }
+            throw await failure(of: result, to: arguments.first, words: answer?.words, timeout: timeout)
         }
         return printed
     }
@@ -61,16 +72,18 @@ public struct FirebaseCLI: Sendable {
         return ["--project=\(project)"]
     }
 
-    /// Runs `firebase` with these arguments, and gives what it printed, whatever its exit code is. `readsLog`: whether to
-    /// give the command's log too. Never for a command that answers in words: `logout` writes the token there.
+    /// Runs `firebase` with these arguments, and gives what it printed, whatever its exit code is. `files`: texts for its
+    /// folder, by name. `readsLog`: whether to give the command's log too. Never for a command that answers in words:
+    /// `logout` writes the token there.
     func execute(
-        _ arguments: [String], timeout: TimeInterval, readsLog: Bool = false
+        _ arguments: [String], files: [String: String] = [:], timeout: TimeInterval, readsLog: Bool = false
     ) async throws(Firebase.Error) -> (result: CommandResult, log: String) {
         guard !Self.canShowAToken(arguments) else {
             throw .failed("The commands of the login run without --json and --debug, which can show a token")
         }
         guard let executable = locateExecutable() else { throw .notInstalled }
         return try await inFolder { folder in
+            for (name, text) in files { try Data(text.utf8).write(to: folder.appending(path: name)) }
             let environment = Self.environment(
                 app: ProcessInfo.processInfo.environment, executable: executable, usualFolders: Self.usualFoldersOnThisMac(),
                 folder: folder, runsScripts: Self.runsScripts(arguments)

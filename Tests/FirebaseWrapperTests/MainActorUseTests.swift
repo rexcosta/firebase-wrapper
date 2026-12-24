@@ -25,6 +25,52 @@ private struct FakeApps: Firebase.AppsClient {
     func sdkConfig(for app: Firebase.AppID) async throws(Firebase.Error) -> Firebase.SDKConfig { throw .notFound }
 }
 
+/// Keeps what it is asked for, in words.
+private actor FakeHosting: Firebase.HostingClient {
+    private(set) var deploys: [String] = []
+
+    func sites(in project: Firebase.Project.ID) async throws(Firebase.Error) -> [Firebase.Site] { [] }
+    func channels(of site: Firebase.Site.ID, in project: Firebase.Project.ID) async throws(Firebase.Error) -> [Firebase.Channel] { [] }
+    func deployPreview(
+        from folder: URL, to channel: Firebase.Channel.ID, in project: Firebase.Project.ID, targets: [String], expiresIn: TimeInterval?
+    ) async throws(Firebase.Error) -> [Firebase.Preview] {
+        deploys.append("\(channel) \(targets) \(expiresIn.map { "\($0)" } ?? "nil")")
+        return []
+    }
+    func deleteChannel(
+        _ channel: Firebase.Channel.ID, of site: Firebase.Site.ID, in project: Firebase.Project.ID
+    ) async throws(Firebase.Error) {}
+}
+
+private actor FakeFunctions: Firebase.FunctionsClient {
+    private(set) var logs: [String] = []
+
+    func list(in project: Firebase.Project.ID) async throws(Firebase.Error) -> [Firebase.Function] { [] }
+    func logs(in project: Firebase.Project.ID, functions: [String], limit: Int) async throws(Firebase.Error) -> [Firebase.LogLine] {
+        logs.append("\(functions) \(limit)")
+        return []
+    }
+}
+
+private actor FakeAppDistribution: Firebase.AppDistributionClient {
+    private(set) var asked: [String] = []
+    let release: Firebase.Release
+
+    init(release: Firebase.Release) { self.release = release }
+
+    func distribute(
+        _ file: URL, to app: Firebase.AppID, releaseNotes: String?, testers: [String], groups: [Firebase.TesterGroup.ID]
+    ) async throws(Firebase.Error) -> Firebase.Release {
+        asked.append("\(releaseNotes ?? "nil") \(testers) \(groups)")
+        return release
+    }
+    func testers(in project: Firebase.Project.ID, group: Firebase.TesterGroup.ID?) async throws(Firebase.Error) -> [Firebase.Tester] {
+        asked.append("testers \(group ?? "nil")")
+        return []
+    }
+    func groups(in project: Firebase.Project.ID) async throws(Firebase.Error) -> [Firebase.TesterGroup] { [] }
+}
+
 /// Keeps the limits and the filters that it gets.
 private actor FakeCrashlytics: Firebase.CrashlyticsClient {
     private(set) var limits: [Int] = []
@@ -98,6 +144,44 @@ private actor FakeCrashlytics: Firebase.CrashlyticsClient {
         await #expect(throws: Firebase.Error.notFound) { try await apps.sdkConfig(for: "1:42:web:99ff") }
     }
 
+    @Test func anAppCanMakeEveryModelOfTheOtherAreas() throws {
+        let url = try #require(URL(string: "https://my-shop.web.app"))
+        #expect(Firebase.Site(id: "my-shop", url: url, app: app.id).app == "1:42:web:99ff")
+        #expect(Firebase.Channel(id: "live", url: url, releasedAt: .now, expiresAt: nil).id == "live")
+        #expect(Firebase.Preview(site: "my-shop", target: nil, url: url, expiresAt: .now).site == "my-shop")
+        let function = Firebase.Function(
+            name: "pay", region: "us-central1", generation: .second, trigger: .https, runtime: "nodejs22", memory: 256, url: url
+        )
+        #expect(function.id == "us-central1/pay")
+        #expect(Firebase.LogLine(date: .now, severity: .error, function: function.name, message: "No card").severity == .error)
+        #expect(Firebase.Tester(email: "ann@example.com", name: nil, groups: ["qa-team"], lastActivityAt: nil).id == "ann@example.com")
+        #expect(Firebase.TesterGroup(id: "qa-team", name: "QA team", testerCount: 3, releaseCount: 12, inviteLinkCount: 1).id == "qa-team")
+    }
+
+    @Test func theShorterCallsOfTheOtherAreasReachAFake() async throws {
+        let url = try #require(URL(string: "https://example.com"))
+        let release = Firebase.Release(
+            version: "1.2.0", build: "345", notes: nil, createdAt: .now, consoleURL: url, testingURL: url, downloadURL: url
+        )
+        let (fakeHosting, fakeFunctions, fakeDistribution) = (FakeHosting(), FakeFunctions(), FakeAppDistribution(release: release))
+        let hosting: any Firebase.HostingClient = fakeHosting
+        let functions: any Firebase.FunctionsClient = fakeFunctions
+        let appDistribution: any Firebase.AppDistributionClient = fakeDistribution
+
+        #expect(try await hosting.deployPreview(from: URL(filePath: "/Sites/Shop"), to: "pr-7", in: "my-app").isEmpty)
+        #expect(await fakeHosting.deploys == ["pr-7 [] nil"])
+        #expect(try await functions.logs(in: "my-app").isEmpty)
+        #expect(try await functions.logs(in: "my-app", functions: ["pay"]).isEmpty)
+        #expect(await fakeFunctions.logs == ["[] 30", #"["pay"] 30"#])
+
+        let build = URL(filePath: "/Builds/Shop.ipa")
+        #expect(try await appDistribution.distribute(build, to: app.id, releaseNotes: "Faster", testers: ["ann@example.com"]) == release)
+        // An app that doesn't need the release can leave it.
+        try await appDistribution.distribute(build, to: app.id, releaseNotes: nil, groups: ["qa-team"])
+        #expect(try await appDistribution.testers(in: "my-app").isEmpty)
+        #expect(await fakeDistribution.asked == [#"Faster ["ann@example.com"] []"#, #"nil [] ["qa-team"]"#, "testers nil"])
+    }
+
     @Test func anAppCanMakeEveryCrashlyticsModel() {
         let version = Firebase.AppVersion(displayName: "2.4.0 (240)", version: "2.4.0", build: "240")
         let device = Firebase.Device(displayName: "Apple (iPhone16,2)", marketingName: "iPhone 15 Pro Max", browser: nil)
@@ -156,7 +240,7 @@ private actor FakeCrashlytics: Firebase.CrashlyticsClient {
             }
         }
         let firebase = Firebase(cli: FirebaseCLI(runner: Runner(), locate: { "/bin/firebase" }))
-        let answer: [String] = try await firebase.cli.json(["functions:list"], project: "my-app")
-        #expect(answer == ["functions:list"])
+        let answer: [String] = try await firebase.cli.json(["firestore:databases:list"], project: "my-app")
+        #expect(answer == ["firestore:databases:list"])
     }
 }

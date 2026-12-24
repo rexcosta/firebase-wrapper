@@ -5,7 +5,9 @@ import Testing
 @Suite struct CancellingTests {
     @Test(arguments: [
         "account.isAuthenticated", "account.currentAccount", "account.startLogIn", "account.finishLogIn", "account.logOut", "projects.list",
-        "apps.list", "apps.sdkConfig", "crashlytics.issue", "crashlytics.setState", "crashlytics.reports", "crashlytics.report",
+        "apps.list", "apps.sdkConfig", "hosting.sites", "hosting.channels", "hosting.deployPreview", "hosting.deleteChannel",
+        "functions.list", "functions.logs", "appDistribution.distribute", "appDistribution.testers", "appDistribution.groups",
+        "crashlytics.issue", "crashlytics.setState", "crashlytics.reports", "crashlytics.report",
         "crashlytics.events(ofIssue:)", "crashlytics.events", "crashlytics.notes", "crashlytics.addNote", "crashlytics.deleteNote",
         "crashlytics.uploadSymbols",
     ])
@@ -23,6 +25,17 @@ import Testing
             case "projects.list": _ = try await firebase.projects.list()
             case "apps.list": _ = try await firebase.apps.list(in: "my-app")
             case "apps.sdkConfig": _ = try await firebase.apps.sdkConfig(for: "1:1:ios:a")
+            case "hosting.sites": _ = try await firebase.hosting.sites(in: "my-app")
+            case "hosting.channels": _ = try await firebase.hosting.channels(of: "my-blog", in: "my-app")
+            case "hosting.deployPreview": _ = try await firebase.hosting.deployPreview(from: URL(filePath: "/Sites/Shop"), to: "pr-7", in: "my-app")
+            case "hosting.deleteChannel": try await firebase.hosting.deleteChannel("pr-7", of: "my-blog", in: "my-app")
+            case "functions.list": _ = try await firebase.functions.list(in: "my-app")
+            case "functions.logs": _ = try await firebase.functions.logs(in: "my-app")
+            case "appDistribution.distribute":
+                let build = URL(filePath: "/Builds/Shop.ipa")
+                try await firebase.appDistribution.distribute(build, to: Crash.app, releaseNotes: "Faster", testers: [])
+            case "appDistribution.testers": _ = try await firebase.appDistribution.testers(in: "my-app")
+            case "appDistribution.groups": _ = try await firebase.appDistribution.groups(in: "my-app")
             case "crashlytics.issue": _ = try await firebase.crashlytics.issue("a1", for: Crash.app)
             case "crashlytics.setState": try await firebase.crashlytics.setState(.closed, ofIssue: "a1", for: Crash.app)
             case "crashlytics.reports": _ = try await firebase.crashlytics.reports(for: Crash.app)

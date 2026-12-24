@@ -31,6 +31,7 @@ import Testing
         ("Request to https://firebase.googleapis.com/v1beta1/projects had HTTP Error: 401, Invalid credentials.", .loggedOut),
         ("Failed to make request to https://firebase.googleapis.com/v1beta1/projects", .failed("Firebase can't be reached")),
         ("Timeout reached making request to https://firebase.googleapis.com/v1beta1/projects", .timedOut),
+        ("Task index 0 failed: timed out after 300000ms.", .timedOut),
         ("Request to https://firebase.googleapis.com/v1beta1/projects/x had HTTP Error: 404, Not Found", .notFound),
         ("Request to https://firebase.googleapis.com/v1beta1/projects/x had HTTP Error: 403, The caller does not have permission",
          .failed("The caller does not have permission (HTTP 403)")),
