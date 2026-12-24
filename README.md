@@ -1,8 +1,8 @@
 # firebase-wrapper
 
-A Swift package that runs Google's [Firebase CLI](https://firebase.google.com/docs/cli) (`firebase`) for Mac apps. It has typed calls for the account, projects, apps, Hosting, Functions and Crashlytics, through `Firebase()`, and a generic layer that runs any `firebase` command, decodes its JSON and says what went wrong. The login stays with `firebase`, which keeps the token: the package never sees it.
+A Swift package that runs Google's [Firebase CLI](https://firebase.google.com/docs/cli) (`firebase`) for Mac apps. It has typed calls for the account, projects, apps, Hosting, Functions, App Distribution and Crashlytics, through `Firebase()`, and a generic layer that runs any `firebase` command, decodes its JSON and says what went wrong. The login stays with `firebase`, which keeps the token: the package never sees it.
 
-**Status:** so far it has the account, projects, apps, Hosting, Functions and Crashlytics. Nothing here has run against a real `firebase`: the commands, and the shapes of the answers, come from the source code of firebase-tools 16.0.1. App Distribution comes next, with version 1.0.0, and Google Analytics after that.
+**Status:** it has every call planned for version 1.0.0. Nothing here has run against a real `firebase`: the commands, and the shapes of the answers, come from the source code of firebase-tools 16.0.1. Google Analytics comes later, as a product of its own.
 
 ## Requirements
 
@@ -77,6 +77,21 @@ for line in try await firebase.functions.logs(in: "my-app-1a2b3", functions: ["n
 - **`list(in:)`** gives every deployed function. When Google can't reach a region, the CLI leaves its functions out without a word. A project that never had functions can throw, because Google's API for them is off there.
 - **Environment variables** are in the CLI's answer, but the package never reads them: people keep secrets there.
 
+## App Distribution
+
+```swift
+let release = try await firebase.appDistribution.distribute(
+    build, to: "1:1234567890:ios:321abc456def7890", releaseNotes: "Starts faster", groups: ["qa-team"]
+)
+print(release.version, release.testingURL)
+```
+
+- **The build** is an .ipa, .apk or .aab. The app needs App Distribution first: press "Get started" on its page in the Firebase console, once.
+- **Who gets it:** testers go by their emails, and groups by their aliases, such as "qa-team". With neither, the build is only uploaded.
+- **When it can't be sent,** the build is there all the same, and the error says so. After a cancel or a time limit it can be there too. Calling again does no harm: the same build isn't added twice.
+- **Progress:** there is none to show, because the CLI doesn't give any.
+- **The Cloud Resource Manager API:** `testers` and `groups` turn it on in the project when it is off, as the CLI does.
+
 ## Crashlytics
 
 ```swift
@@ -122,7 +137,7 @@ let patient = Firebase(settings: settings)
 | Setting | Default | What it is for |
 |---|---|---|
 | `timeout` | 60 seconds | Each command. `json` and `run` also take a `timeout:` for one call |
-| `longTimeout` | 30 minutes | `deployPreview` and `uploadSymbols` |
+| `longTimeout` | 30 minutes | `deployPreview`, `distribute` and `uploadSymbols` |
 
 Times are in seconds. A time under 1 second, or NaN, becomes 1 second, and `.infinity` means no limit. A command that is cancelled or runs out of time is stopped, with the programs it started. They get 2 seconds to clean up.
 

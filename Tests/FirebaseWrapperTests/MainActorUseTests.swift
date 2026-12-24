@@ -52,6 +52,25 @@ private actor FakeFunctions: Firebase.FunctionsClient {
     }
 }
 
+private actor FakeAppDistribution: Firebase.AppDistributionClient {
+    private(set) var asked: [String] = []
+    let release: Firebase.Release
+
+    init(release: Firebase.Release) { self.release = release }
+
+    func distribute(
+        _ file: URL, to app: Firebase.AppID, releaseNotes: String?, testers: [String], groups: [Firebase.TesterGroup.ID]
+    ) async throws(Firebase.Error) -> Firebase.Release {
+        asked.append("\(releaseNotes ?? "nil") \(testers) \(groups)")
+        return release
+    }
+    func testers(in project: Firebase.Project.ID, group: Firebase.TesterGroup.ID?) async throws(Firebase.Error) -> [Firebase.Tester] {
+        asked.append("testers \(group ?? "nil")")
+        return []
+    }
+    func groups(in project: Firebase.Project.ID) async throws(Firebase.Error) -> [Firebase.TesterGroup] { [] }
+}
+
 /// Keeps the limits and the filters that it gets.
 private actor FakeCrashlytics: Firebase.CrashlyticsClient {
     private(set) var limits: [Int] = []
@@ -135,18 +154,32 @@ private actor FakeCrashlytics: Firebase.CrashlyticsClient {
         )
         #expect(function.id == "us-central1/pay")
         #expect(Firebase.LogLine(date: .now, severity: .error, function: function.name, message: "No card").severity == .error)
+        #expect(Firebase.Tester(email: "ann@example.com", name: nil, groups: ["qa-team"], lastActivityAt: nil).id == "ann@example.com")
+        #expect(Firebase.TesterGroup(id: "qa-team", name: "QA team", testerCount: 3, releaseCount: 12, inviteLinkCount: 1).id == "qa-team")
     }
 
     @Test func theShorterCallsOfTheOtherAreasReachAFake() async throws {
-        let (fakeHosting, fakeFunctions) = (FakeHosting(), FakeFunctions())
+        let url = try #require(URL(string: "https://example.com"))
+        let release = Firebase.Release(
+            version: "1.2.0", build: "345", notes: nil, createdAt: .now, consoleURL: url, testingURL: url, downloadURL: url
+        )
+        let (fakeHosting, fakeFunctions, fakeDistribution) = (FakeHosting(), FakeFunctions(), FakeAppDistribution(release: release))
         let hosting: any Firebase.HostingClient = fakeHosting
         let functions: any Firebase.FunctionsClient = fakeFunctions
+        let appDistribution: any Firebase.AppDistributionClient = fakeDistribution
 
         #expect(try await hosting.deployPreview(from: URL(filePath: "/Sites/Shop"), to: "pr-7", in: "my-app").isEmpty)
         #expect(await fakeHosting.deploys == ["pr-7 [] nil"])
         #expect(try await functions.logs(in: "my-app").isEmpty)
         #expect(try await functions.logs(in: "my-app", functions: ["pay"]).isEmpty)
         #expect(await fakeFunctions.logs == ["[] 30", #"["pay"] 30"#])
+
+        let build = URL(filePath: "/Builds/Shop.ipa")
+        #expect(try await appDistribution.distribute(build, to: app.id, releaseNotes: "Faster", testers: ["ann@example.com"]) == release)
+        // An app that doesn't need the release can leave it.
+        try await appDistribution.distribute(build, to: app.id, releaseNotes: nil, groups: ["qa-team"])
+        #expect(try await appDistribution.testers(in: "my-app").isEmpty)
+        #expect(await fakeDistribution.asked == [#"Faster ["ann@example.com"] []"#, #"nil [] ["qa-team"]"#, "testers nil"])
     }
 
     @Test func anAppCanMakeEveryCrashlyticsModel() {

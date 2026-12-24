@@ -110,7 +110,7 @@ extension Firebase.Error {
             self = .loggedOut
         } else if words.contains("Failed to make request") {
             self = .unreachable
-        } else if words.contains("Timeout reached") {
+        } else if ["Timeout reached", "failed: timed out after"].contains(where: words.contains) {
             self = .timedOut
         } else if let status = words.firstMatch(of: /HTTP Error: ([0-9]+),?/) {
             self.init(status: String(status.1), googlesWords: words[status.range.upperBound...])
@@ -125,10 +125,32 @@ extension Firebase.Error {
         }
     }
 
-    /// What a failed command says, with its log. Some words leave out the reason, and the log has it. One of them is
-    /// about JSON, for a web page that came instead of an answer. The CLI also says that a login has ended when it
-    /// couldn't reach Google to renew it: the log tells the two apart.
+    /// What a failed command says, with its log.
     init(words: String, log: String) {
+        if let reason = Self.reasonAfterTheUpload(words) {
+            self = .failed("The build was uploaded, but not sent: \(Self(reasonIn: String(reason), log: log).message)")
+        } else {
+            self.init(reasonIn: words, log: log)
+        }
+    }
+
+    /// The CLI's words about a step of `distribute` that comes after the upload; nil for any other failure.
+    private static func reasonAfterTheUpload(_ words: String) -> Substring? {
+        let steps = [
+            // Waiting until Google has read the build. When Google refuses it, its own words follow the same start.
+            #/Failed to upload release\. (?=Task index |[A-Z][a-z ]* to https:\S+/operations/)/#,
+            // Asking about an .aab again. The CLI has words of its own for the first time, before the upload.
+            #/(?=[A-Z][a-z ]* to https:\S+/aabInfo)/#,
+            #/failed to update release notes with /#,
+            #/failed to distribute to testers/groups: /#,
+        ]
+        return steps.lazy.compactMap { words.prefixMatch(of: $0) }.first.map { words[$0.range.upperBound...] }
+    }
+
+    /// Some words leave out the reason, and the log has it. One of them is about JSON, for a web page that came instead
+    /// of an answer. The CLI also says that a login has ended when it couldn't reach Google to renew it: the log tells
+    /// the two apart.
+    private init(reasonIn words: String, log: String) {
         let hasNoReason = words.isEmpty || words.hasPrefix("Failed to list")
             || ["See firebase-debug.log", "credentials are no longer valid", "Unable to parse JSON"].contains(where: words.contains)
         if hasNoReason, let reason = Self(log: log) {

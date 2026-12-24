@@ -6,6 +6,7 @@ public struct Firebase: Sendable {
     public let apps: any AppsClient
     public let hosting: any HostingClient
     public let functions: any FunctionsClient
+    public let appDistribution: any AppDistributionClient
     public let crashlytics: any CrashlyticsClient
     /// The generic layer, for anything the typed calls don't cover.
     public let cli: FirebaseCLI
@@ -23,6 +24,7 @@ public struct Firebase: Sendable {
         apps = CLIApps(cli: cli)
         hosting = CLIHosting(cli: cli)
         functions = CLIFunctions(cli: cli)
+        appDistribution = CLIAppDistribution(cli: cli)
         crashlytics = CLICrashlytics(cli: cli)
     }
 }
