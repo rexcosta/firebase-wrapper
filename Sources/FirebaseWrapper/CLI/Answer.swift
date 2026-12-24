@@ -40,15 +40,74 @@ enum Answer<Value: Decodable>: Decodable {
     }
 }
 
+/// The result of a command that only has to be a success.
+struct Done: Decodable {
+    init(from decoder: any Decoder) {}
+}
+
+/// Every key of an object, also those that this package doesn't know.
+struct AnyKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+
+    init(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+}
+
+/// A number, which Google can send as text: 12 or "12".
+struct Number<Value: Decodable & LosslessStringConvertible>: Decodable {
+    var value: Value
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        guard let text = try? container.decode(String.self) else {
+            value = try container.decode(Value.self)
+            return
+        }
+        guard let number = Value(text) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "\"\(text)\" is not a number")
+        }
+        value = number
+    }
+}
+
 /// Reads what Google can leave out.
 extension KeyedDecodingContainer {
     /// nil when it is missing or empty.
     func text(_ key: Key) throws -> String? { try decodeIfPresent(String.self, forKey: key)?.nilWhenEmpty }
+
+    /// One of the names that Google chose, such as "OPEN". "STATE_UNSPECIFIED" stands for none, so it is nil too.
+    func name(_ key: Key) throws -> String? {
+        let name = try text(key)
+        return name?.hasSuffix("_UNSPECIFIED") == true ? nil : name
+    }
+
+    /// nil when it is missing.
+    func number<Value: Decodable & LosslessStringConvertible>(_ key: Key) throws -> Value? {
+        try decodeIfPresent(Number<Value>.self, forKey: key)?.value
+    }
+
+    /// Empty when it is missing.
+    func list<Item: Decodable>(_ key: Key) throws -> [Item] { try decodeIfPresent([Item].self, forKey: key) ?? [] }
+
+    /// The ID, or else the one in the name. An item without an ID can't be read.
+    func id(_ id: Key, orIn name: Key? = nil) throws -> String {
+        if let found = try text(id) ?? name.flatMap({ try text($0) })?.idInAName { return found }
+        throw DecodingError.keyNotFound(id, DecodingError.Context(codingPath: codingPath, debugDescription: "There is no ID"))
+    }
 }
 
 extension String {
+    /// Without the codes for a terminal, such as those of a colour.
+    var withoutTerminalCodes: String { replacing(/\u{1B}\[[0-?]*[ -\/]*[@-~]/, with: "") }
+
     /// Google leaves out most empty values, but not all.
     var nilWhenEmpty: String? { isEmpty ? nil : self }
+
+    /// "projects/1/apps/2/events/ID?sessionEventKey=x" has "ID"; nil when the name ends without one.
+    var idInAName: String? {
+        prefix { $0 != "?" }.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init)?.nilWhenEmpty
+    }
 }
 
 extension Date {

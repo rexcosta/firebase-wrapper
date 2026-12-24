@@ -25,6 +25,53 @@ private struct FakeApps: Firebase.AppsClient {
     func sdkConfig(for app: Firebase.AppID) async throws(Firebase.Error) -> Firebase.SDKConfig { throw .notFound }
 }
 
+/// Keeps the limits and the filters that it gets.
+private actor FakeCrashlytics: Firebase.CrashlyticsClient {
+    private(set) var limits: [Int] = []
+    private(set) var filters: [Firebase.CrashFilter] = []
+
+    func reports(for app: Firebase.AppID) async throws(Firebase.Error) -> [Firebase.CrashReport.Info] { [] }
+    func report(
+        _ name: Firebase.CrashReport.Name, for app: Firebase.AppID, issue: Firebase.CrashIssue.ID?, filter: Firebase.CrashFilter, limit: Int
+    ) async throws(Firebase.Error) -> Firebase.CrashReport {
+        limits.append(limit)
+        filters.append(filter)
+        return Firebase.CrashReport(name: name, rows: [], totalRows: nil)
+    }
+    func issue(_ issue: Firebase.CrashIssue.ID, for app: Firebase.AppID) async throws(Firebase.Error) -> Firebase.CrashIssue {
+        throw .notFound
+    }
+    func setState(
+        _ state: Firebase.CrashIssue.State, ofIssue issue: Firebase.CrashIssue.ID, for app: Firebase.AppID
+    ) async throws(Firebase.Error) {}
+    func events(
+        ofIssue issue: Firebase.CrashIssue.ID, variant: Firebase.CrashIssue.Variant.ID?, for app: Firebase.AppID,
+        filter: Firebase.CrashFilter, limit: Int
+    ) async throws(Firebase.Error) -> [Firebase.CrashEvent] {
+        limits.append(limit)
+        filters.append(filter)
+        return []
+    }
+    func events(_ events: [Firebase.CrashEvent.ID], for app: Firebase.AppID) async throws(Firebase.Error) -> [Firebase.CrashEvent] { [] }
+    func notes(
+        onIssue issue: Firebase.CrashIssue.ID, for app: Firebase.AppID, limit: Int
+    ) async throws(Firebase.Error) -> [Firebase.CrashNote] {
+        limits.append(limit)
+        return []
+    }
+    func addNote(
+        _ text: String, toIssue issue: Firebase.CrashIssue.ID, for app: Firebase.AppID
+    ) async throws(Firebase.Error) -> Firebase.CrashNote {
+        Firebase.CrashNote(id: "n1", author: nil, body: text, createdAt: .now)
+    }
+    func deleteNote(
+        _ note: Firebase.CrashNote.ID, fromIssue issue: Firebase.CrashIssue.ID, for app: Firebase.AppID
+    ) async throws(Firebase.Error) {}
+    func uploadSymbols(
+        _ dSYMs: [URL], for app: Firebase.AppID, platform: Firebase.ApplePlatform, tool: URL
+    ) async throws(Firebase.Error) {}
+}
+
 /// Uses the package as another project would: through its public API, from the main actor.
 @MainActor @Suite struct MainActorUseTests {
     private let app = Firebase.App(id: "1:42:web:99ff", name: "Site", bundleID: nil)
@@ -49,6 +96,57 @@ private struct FakeApps: Firebase.AppsClient {
         #expect(try await apps.list(in: "my-app") == [app])
         #expect(try await apps.list(in: "my-app", platform: .apple).isEmpty)
         await #expect(throws: Firebase.Error.notFound) { try await apps.sdkConfig(for: "1:42:web:99ff") }
+    }
+
+    @Test func anAppCanMakeEveryCrashlyticsModel() {
+        let version = Firebase.AppVersion(displayName: "2.4.0 (240)", version: "2.4.0", build: "240")
+        let device = Firebase.Device(displayName: "Apple (iPhone16,2)", marketingName: "iPhone 15 Pro Max", browser: nil)
+        let system = Firebase.OperatingSystem(displayName: "iOS (19.2)", name: "iOS", version: "19.2", deviceType: "mobile")
+        let variant = Firebase.CrashIssue.Variant(id: "v1", sampleEvent: "e1")
+        let issue = Firebase.CrashIssue(
+            id: "a1", title: "Cart.swift", subtitle: "Cart.total()", kind: .crash, state: .open, signals: [.fresh],
+            firstVersion: "2.3.0 (230)", lastVersion: "2.4.0 (240)", firstSeenAt: .now, lastSeenAt: .now, sampleEvent: "e1",
+            variants: [variant], url: nil
+        )
+        let counts = Firebase.CrashReport.Counts(
+            events: 3, affectedUsers: 2, affectedSessions: nil, totalUsers: 500, totalSessions: nil, crashFreeUsers: 99.6,
+            crashFreeSessions: nil
+        )
+        let row = Firebase.CrashReport.Row(subject: .issue(issue), counts: counts, rows: [])
+        let info = Firebase.CrashReport.Info(id: .topIssues, title: "Top issues", usage: nil)
+        #expect(Firebase.CrashReport(name: info.id, rows: [row], totalRows: 1).rows.first?.subject == .issue(issue))
+
+        let frame = Firebase.CrashEvent.Frame(symbol: "Cart.total()", file: "Cart.swift", line: 12, library: "Shop", isBlamed: true)
+        let trace = Firebase.CrashEvent.StackTrace(
+            source: .thread, name: "main", title: nil, subtitle: nil, message: nil, isCrashed: true, isBlamed: true, frames: [frame]
+        )
+        let usage = Firebase.CrashEvent.Usage(used: 1, free: 2)
+        let event = Firebase.CrashEvent(
+            id: "e1", date: .now, issue: issue.id, variant: variant.id, version: version, device: device, operatingSystem: system,
+            memory: usage, storage: usage, user: nil, customKeys: ["env": "prod"],
+            logs: [Firebase.CrashEvent.Log(date: .now, message: "Cart opened")],
+            breadcrumbs: [Firebase.CrashEvent.Breadcrumb(date: .now, title: "screen_view", parameters: [:])], stackTraces: [trace],
+            blamedFrame: frame
+        )
+        #expect(event.issue == "a1" && event.stackTraces.first?.frames == [frame])
+
+        var filter = Firebase.CrashFilter(versions: ["2.4.0 (240)"])
+        filter.kinds = [.crash]
+        #expect(filter == Firebase.CrashFilter(versions: ["2.4.0 (240)"], kinds: [.crash]))
+    }
+
+    @Test func theShorterCrashlyticsCallsReachAFake() async throws {
+        let fake = FakeCrashlytics()
+        let crashlytics: any Firebase.CrashlyticsClient = fake
+        let filter = Firebase.CrashFilter(versions: ["2.4.0 (240)"])
+        #expect(try await crashlytics.report(.topIssues, for: app.id).name == .topIssues)
+        #expect(try await crashlytics.report(.topVersions, for: app.id, filter: filter).rows.isEmpty)
+        #expect(try await crashlytics.events(ofIssue: "a1", for: app.id).isEmpty)
+        #expect(try await crashlytics.notes(onIssue: "a1", for: app.id).isEmpty)
+        #expect(await fake.limits == [30, 30, 30, 30])
+        #expect(await fake.filters == [Firebase.CrashFilter(), filter, Firebase.CrashFilter()])
+        // An app that doesn't need the new note can leave it.
+        try await crashlytics.addNote("Fixed", toIssue: "a1", for: app.id)
     }
 
     @Test func anAppCanRunFirebaseItsOwnWay() async throws {
