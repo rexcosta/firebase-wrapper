@@ -98,6 +98,9 @@ extension KeyedDecodingContainer {
 }
 
 extension String {
+    /// Without the codes for a terminal, such as those of a colour.
+    var withoutTerminalCodes: String { replacing(/\u{1B}\[[0-?]*[ -\/]*[@-~]/, with: "") }
+
     /// Google leaves out most empty values, but not all.
     var nilWhenEmpty: String? { isEmpty ? nil : self }
 

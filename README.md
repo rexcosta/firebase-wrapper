@@ -64,7 +64,8 @@ for row in try await firebase.crashlytics.report(.topIssues, for: app).rows {
 - **Reports and events** are those of the last 7 days, unless a `Firebase.CrashFilter` says otherwise. It can go back almost 90 days. `reports(for:)` gives the reports that an app has.
 - **100 at most:** the CLI can't read further, so a higher `limit` becomes 100.
 - **Hidden commands:** `setState` and the calls for notes use commands that Google still hides. The package turns them on for its own calls only. A later `firebase` can change or drop them: then these calls fail, and the rest goes on working.
-- **The Crashlytics API:** every call turns it on in the project when it is off, as the CLI does.
+- **The Crashlytics API:** every call but `uploadSymbols` turns it on in the project when it is off, as the CLI does.
+- **dSYMs:** `uploadSymbols` runs the `upload-symbols` of the Crashlytics SDK. With Swift packages it is in Xcode's derived data, in the project's `SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/`. With CocoaPods it is in `Pods/FirebaseCrashlytics/`. When a dSYM has no symbols, or a path has no dSYM, the others are uploaded all the same, and the call throws. The tool itself says then that it was successful.
 
 ## Any other command
 
@@ -95,7 +96,7 @@ let patient = Firebase(settings: settings)
 | Setting | Default | What it is for |
 |---|---|---|
 | `timeout` | 60 seconds | Each command. `json` and `run` also take a `timeout:` for one call |
-| `longTimeout` | 30 minutes | Deploys and uploads, which come later |
+| `longTimeout` | 30 minutes | `uploadSymbols`, and later deploys and uploads of builds |
 
 Times are in seconds. A time under 1 second, or NaN, becomes 1 second, and `.infinity` means no limit. A command that is cancelled or runs out of time is stopped, with the programs it started. They get 2 seconds to clean up.
 

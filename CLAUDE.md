@@ -14,7 +14,7 @@ swift test --filter JSONTests                               # one suite
 swift test --filter 'JSONTests/noAnswerAsksForTheVersion'   # one test
 ```
 
-No test runs the real `firebase`, and none is planned. The source code of [firebase-tools 16.0.1](https://github.com/firebase/firebase-tools/tree/v16.0.1) is the only check of what the package expects of the CLI, so look there before you change a command, or how an answer is read.
+No test runs the real `firebase` or `upload-symbols`, and none is planned. The source code of [firebase-tools 16.0.1](https://github.com/firebase/firebase-tools/tree/v16.0.1) is the only check of what the package expects of the CLI, so look there before you change a command, or how an answer is read.
 
 ## Architecture
 
@@ -36,15 +36,18 @@ A Swift package for macOS 14+, in Swift 6 language mode: every public type is `S
 
 A command that is cancelled or runs out of time gets SIGTERM, and so do the programs it started. Those that go on get SIGKILL 2 seconds later, from `ProcessRunner.endGroup`: swift-subprocess does that only while the command itself runs.
 
+`uploadSymbols` is the only call that runs another program, Google's `upload-symbols`. `FirebaseCLI.inFolder` gives it such a folder too, and translates its errors as for `firebase`.
+
 ### How a failure is read
 
 - **An answer** is the last `{"status": …}` that was printed (`Answer`). It counts, whatever the exit code is. When it is an error, `Firebase.Error(words:log:)` says which one. Some words leave out the reason, or say that the login has ended when the Mac was only offline: then the last reason in the log counts. An entry of the log can have several lines: one that doesn't start with a level, such as "[debug] ", goes on with the entry before it.
 - **No answer, or a command in words that failed:** `failure(of:to:words:)` first looks for a missing Node.js, and for the words about an old Node.js or CLI. Then it asks for the version, because an old `firebase` often doesn't say that it doesn't know a command. Only then do the words count. Without an answer in JSON, they are only on standard error: standard output can have a script's. There they follow "Error: ", or "error: " at the start of a line when an option or an argument is wrong.
+- **`upload-symbols`** says that it was successful also when it uploaded nothing. Only its lines about an upload count, and there has to be one for each path. It prints a path without "/private" and "..", so it gets them in that form. In a folder or an archive, it only warns about a dSYM without symbols: that is an error too. Its own errors can have a whole `NSError` in them, over several lines, and `failure(_:)` takes the reason from there.
 
 A client in `CLI/`:
 
 - takes only the CLI's own words for a success. Anything else is `Firebase.Error.unreadable()`;
-- checks its values before anything runs. `json` and `run` check the project, and a `CrashFilter` its own names. Every other ID or name goes through `checkedID` (`CLI/IDs.swift`): `firebase` takes a blank one for none, and one that starts with "-" for an option. It puts most of them into an address or a filter as they are, where "..", "&" or "*" means something else. `inAddress: false` is for a value that goes into neither, such as the whole name of an event. A value that the error has to name becomes `failed`, not `notFound`;
+- checks its values before anything runs, also before the first of two commands. `json` and `run` check the project, and a `CrashFilter` its own names. Every other ID or name goes through `checkedID` (`CLI/IDs.swift`): `firebase` takes a blank one for none, and one that starts with "-" for an option. It puts most of them into an address or a filter as they are, where "..", "&" or "*" means something else. `inAddress: false` is for a value that goes into neither, such as the whole name of an event. A value that the error has to name becomes `failed`, not `notFound`;
 - leaves the decoding to `json`, and throws a `DecodingError` in `init(from:)` for a value that a model must have. Nothing is left out of a list in silence.
 
 ### To grow the API

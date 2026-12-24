@@ -57,9 +57,12 @@ extension Firebase {
         }
     }
 
-    /// Crashlytics. A `limit` is 100 at most: the CLI can't read further. Every call turns on the Crashlytics API in
-    /// the project when it is off, as the CLI does. `setState` and the notes use commands that Google still hides, so a
-    /// later CLI can break them.
+    /// The platform an app was built for: Crashlytics needs it to read the symbols. A Mac Catalyst app is `macOS`.
+    public enum ApplePlatform: Sendable, Hashable { case iOS, macOS, tvOS, watchOS, visionOS }
+
+    /// Crashlytics. A `limit` is 100 at most: the CLI can't read further. Every call but `uploadSymbols` turns on the
+    /// Crashlytics API in the project when it is off, as the CLI does. `setState` and the notes use commands that Google
+    /// still hides, so a later CLI can break them.
     public protocol CrashlyticsClient: Sendable {
         /// The reports the app has: they differ between Apple, Android and web apps.
         func reports(for app: AppID) async throws(Error) -> [CrashReport.Info]
@@ -81,6 +84,10 @@ extension Firebase {
         @discardableResult
         func addNote(_ text: String, toIssue issue: CrashIssue.ID, for app: AppID) async throws(Error) -> CrashNote
         func deleteNote(_ note: CrashNote.ID, fromIssue issue: CrashIssue.ID, for app: AppID) async throws(Error)
+        /// Uploads an Apple app's dSYMs with `tool`, the `upload-symbols` that comes with the Crashlytics SDK. Each URL is a
+        /// dSYM, a folder with dSYMs in it, or a zip archive of them. When a dSYM has no symbols, or a URL has no dSYM, the
+        /// others are uploaded all the same, and the call throws. Uploading twice does no harm.
+        func uploadSymbols(_ dSYMs: [URL], for app: AppID, platform: ApplePlatform, tool: URL) async throws(Error)
     }
 }
 

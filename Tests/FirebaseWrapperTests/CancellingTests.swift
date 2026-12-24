@@ -7,6 +7,7 @@ import Testing
         "account.isAuthenticated", "account.currentAccount", "account.startLogIn", "account.finishLogIn", "account.logOut", "projects.list",
         "apps.list", "apps.sdkConfig", "crashlytics.issue", "crashlytics.setState", "crashlytics.reports", "crashlytics.report",
         "crashlytics.events(ofIssue:)", "crashlytics.events", "crashlytics.notes", "crashlytics.addNote", "crashlytics.deleteNote",
+        "crashlytics.uploadSymbols",
     ])
     func aCancelledTaskThrowsCancelledAndLeavesNoFolder(call: String) async {
         let stub = StubFirebase()
@@ -31,6 +32,9 @@ import Testing
             case "crashlytics.notes": _ = try await firebase.crashlytics.notes(onIssue: "a1", for: Crash.app)
             case "crashlytics.addNote": try await firebase.crashlytics.addNote("Fixed", toIssue: "a1", for: Crash.app)
             case "crashlytics.deleteNote": try await firebase.crashlytics.deleteNote("n1", fromIssue: "a1", for: Crash.app)
+            case "crashlytics.uploadSymbols":
+                let dSYM = URL(filePath: "/Builds/App.app.dSYM")
+                try await firebase.crashlytics.uploadSymbols([dSYM], for: Crash.app, platform: .iOS, tool: URL(filePath: "/usr/bin/true"))
             default: Issue.record("no such call: \(call)")
             }
         }

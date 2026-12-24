@@ -67,6 +67,9 @@ private actor FakeCrashlytics: Firebase.CrashlyticsClient {
     func deleteNote(
         _ note: Firebase.CrashNote.ID, fromIssue issue: Firebase.CrashIssue.ID, for app: Firebase.AppID
     ) async throws(Firebase.Error) {}
+    func uploadSymbols(
+        _ dSYMs: [URL], for app: Firebase.AppID, platform: Firebase.ApplePlatform, tool: URL
+    ) async throws(Firebase.Error) {}
 }
 
 /// Uses the package as another project would: through its public API, from the main actor.
